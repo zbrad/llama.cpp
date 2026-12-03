@@ -30,6 +30,7 @@ also works, for a model not in the table.
 | `LLMSRV_PORT` | override the alias table's per-model default port | (from `aliases.json`) |
 | `LLMSRV_START_TIMEOUT_SEC` | how long to wait for `/health` before giving up | `300` |
 | `LLMSRV_CRITICAL_MEM_GIB` | `MemAvailable` abort floor during startup | `2` |
+| `LLMSRV_FIT_MARGIN_GIB` | `MemAvailable` required beyond the `fit_check` estimate (also read by the unit's `ExecCondition`, from the user manager's environment) | `16` |
 | `LLMSRV_SLOT_SAVE_DIR` | per-model subdir for `/slots` save/restore/erase | `~/models/llmsrv-slots` |
 
 ## Getting llmsrv.sh + a matching binary
@@ -77,7 +78,7 @@ GB10 (Grace-Blackwell chip-to-chip memory) is one coherent ~121GiB pool —
 there's no separate, smaller VRAM tier the way a discrete GPU has, so a
 model server and a completely unrelated GPU-heavy process (e.g. an image/
 video generation server) draw from the *same* memory, with nothing
-enforcing a boundary between them by default. `llmsrv.sh` carries three
+enforcing a boundary between them by default. `llmsrv.sh` carries four
 layers of protection against overcommitting that shared pool, all added
 after a real incident:
 
@@ -119,6 +120,28 @@ yet, and it stayed hard-locked for ~19h45m until a manual power-cycle.
    a process has actually exited, and a process wedged holding a driver
    lock never gets there on its own; catching the collapse in seconds
    instead of minutes reclaims the memory before the lock forms.
+4. **`fit_check`, in the unit itself** (added after a second incident on
+   2026-12-01). The generated unit carries
+   `ExecCondition=<llmsrv.sh> fit-check <memory-relevant args>`, so a bare
+   `systemctl --user start llmsrv-<alias>.service` is checked too; layers 2
+   and 3 only run inside `llmsrv.sh start`. In that incident a script started
+   a 23 GiB model directly with `systemctl` beside an 82 GiB server on the
+   same node; the driver returned `NV_ERR_NO_MEMORY`, `nvidia-smi` hung, and
+   the node's health gate rebooted it. The check sums llama.cpp's own
+   `llama-fit-params --fit-print on` estimate (model, context and compute,
+   every device) and refuses unless `MemAvailable` covers it plus
+   `LLMSRV_FIT_MARGIN_GIB` (default 16). The margin is measured: a running
+   server takes about 14 GiB of `MemAvailable` beyond the estimate (Super
+   UD-Q4_K_XL: 79.9 GiB estimated, 94 GiB taken; Lightning MXFP4: 22.9 GiB,
+   37 GiB). Without `llama-fit-params` (release installs do not ship it yet)
+   the estimate is the GGUF's size on disk, every part of a split file.
+   It is an `ExecCondition`, not an `ExecStartPre`, because systemd retries a
+   failed `ExecStartPre` under `Restart=on-failure` (even with
+   `RestartPreventExitStatus`), which would load the model by itself once
+   memory freed up. A refused start is skipped, with no retry; `systemctl`
+   still returns 0, so the reason is in the unit's journal and in
+   `llmsrv.sh status`. Existing units get the check the next time
+   `llmsrv.sh start` or `restart` rewrites them.
 
 ### `--n-gpu-layers 99`
 

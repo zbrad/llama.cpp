@@ -78,7 +78,8 @@
 #   trained context if that's smaller), LLMSRV_MEM_MARGIN_GIB,
 #   LLMSRV_PRIMARY_HOST, LLMSRV_PORT, LLMSRV_START_TIMEOUT_SEC (how long to
 #   wait for /health before giving up), LLMSRV_CRITICAL_MEM_GIB (abort
-#   threshold for MemAvailable during startup), LLMSRV_SLOT_SAVE_DIR
+#   threshold for MemAvailable during startup), LLMSRV_FIT_MARGIN_GIB
+#   (headroom fit_check requires beyond its estimate), LLMSRV_SLOT_SAVE_DIR
 #   (per-model subdir for /slots save/restore/erase -- see below).
 #
 # Process management: generates and drives a systemd --user unit
@@ -151,6 +152,7 @@ MEM_MARGIN_GIB="${LLMSRV_MEM_MARGIN_GIB:-8}"  # runtime overhead beyond weights+
 PRIMARY_HOST="${LLMSRV_PRIMARY_HOST:-$(hostname)}"  # host consumers (e.g. Open WebUI) run on; anywhere else is "remote". Default assumes this host is primary (never tags remote) -- a real multi-host deployment sets LLMSRV_PRIMARY_HOST locally per node, not committed here
 START_TIMEOUT_SEC="${LLMSRV_START_TIMEOUT_SEC:-300}"  # max time to wait for /health before stopping the unit and giving up
 CRITICAL_MEM_GIB="${LLMSRV_CRITICAL_MEM_GIB:-2}"  # MemAvailable floor during startup; cross it and we stop the unit rather than let the driver wedge
+FIT_MARGIN_GIB="${LLMSRV_FIT_MARGIN_GIB:-16}"  # MemAvailable a running server takes beyond llama-fit-params' estimate (measured ~14 GiB, see fit_check)
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -208,6 +210,75 @@ kv_type_bytes() {
         *)   echo 2 ;;
     esac
 }
+
+# fit_check LLAMA_ARGS... -- succeed only if the model fits in MemAvailable
+# now. LLAMA_ARGS are the memory-relevant llama-server args (--model,
+# --ctx-size, --n-gpu-layers, --flash-attn, --cache-type-k/v; FIT_ARGS in
+# resolve_launch_config), passed to llama.cpp's own llama-fit-params
+# --fit-print on, whose per-device MiB (model, context, compute) are summed.
+# Without that tool (release installs do not ship it yet) the estimate is the
+# GGUF's size on disk, all parts of a split file.
+#
+# It runs as the unit's ExecCondition, so a bare `systemctl --user start`
+# is guarded too, not only `llmsrv.sh start`. On 2026-12-01 a direct start of
+# a 23 GiB model beside an 82 GiB server on one GB10 node hit NV_ERR_NO_MEMORY
+# and the health gate rebooted the node; check_mem never ran because
+# llmsrv.sh was not used. ExecCondition, not ExecStartPre: a failing
+# ExecStartPre is retried by Restart=on-failure every RestartSec (exit 75 with
+# RestartPreventExitStatus=75 and exit 255 both retried, tested with systemd
+# 255), so the model would load by itself once memory freed up. An
+# ExecCondition exit of 1-254 skips the start, with no retry; the cost is
+# that `systemctl start` still returns 0, so the reason is in the journal and
+# in `llmsrv.sh status`.
+#
+# FIT_MARGIN_GIB: measured 2026-12-03, a running server takes about 14 GiB
+# of MemAvailable beyond the estimate (Nemotron-3 Super UD-Q4_K_XL: estimate
+# 79.9 GiB, 94 GiB taken; Nemotron-3.5 Lightning MXFP4: 22.9 GiB, 37 GiB),
+# matching nvidia-smi's GPU figure; llama-server's 8 GiB host prompt cache
+# accounts for most of the rest.
+fit_check() {
+    local tool="" t model="" prev="" arg est_mib="" how avail_mib need_mib
+    local -a files
+    for arg in "$@"; do
+        [[ "$prev" == --model ]] && model="$arg"
+        prev="$arg"
+    done
+    [[ -f "$model" ]] || { echo "llmsrv.sh: fit check skipped: model not found at '${model}'" >&2; return 0; }
+
+    for t in "$(dirname "$LLAMA_SERVER")/llama-fit-params-tuned" "$(dirname "$LLAMA_SERVER")/llama-fit-params" "${REPODIR}/build/bin/llama-fit-params"; do
+        if [[ -x "$t" ]]; then tool="$t"; break; fi
+    done
+    if [[ -n "$tool" ]]; then
+        est_mib="$("$tool" "$@" --fit-print on 2>/dev/null \
+            | awk '$1 ~ /^(CUDA[0-9]+|Host)$/ { for (i = 2; i <= NF; i++) s += $i; n++ } END { if (n) print s }')" || est_mib=""
+        how="llama-fit-params estimate"
+    fi
+    if [[ -z "$est_mib" ]]; then
+        files=("$model")
+        if [[ "$model" =~ ^(.*)-00001-of-([0-9]{5})\.gguf$ ]]; then
+            files=("${BASH_REMATCH[1]}"-*-of-"${BASH_REMATCH[2]}".gguf)
+        fi
+        est_mib=$(( $(stat -L -c %s "${files[@]}" | awk '{ s += $1 } END { print s }') / 1048576 ))
+        how="size on disk${tool:+ (llama-fit-params failed)}"
+    fi
+
+    avail_mib=$(( $(awk '/^MemAvailable:/ {print $2}' /proc/meminfo) / 1024 ))
+    need_mib=$(( est_mib + FIT_MARGIN_GIB * 1024 ))
+    if (( avail_mib >= need_mib )); then
+        echo "llmsrv.sh: fit check passed: need ${need_mib} MiB (${how} ${est_mib} + ${FIT_MARGIN_GIB} GiB margin), ${avail_mib} MiB available" >&2
+        return 0
+    fi
+    echo "llmsrv.sh: REFUSED to start ${model}: need ${need_mib} MiB (${how} ${est_mib} + ${FIT_MARGIN_GIB} GiB margin), only ${avail_mib} MiB available. Stop other GPU-resident processes first (see nvidia-smi), or lower LLMSRV_FIT_MARGIN_GIB if this is known to be safe." >&2
+    return 1
+}
+
+# --- fit-check: the unit's ExecCondition (see fit_check). Dispatched before
+# argument parsing, which would consume its --model. ---
+if [[ "${1:-}" == fit-check ]]; then
+    shift
+    if fit_check "$@"; then exit 0; fi
+    exit 1
+fi
 
 # --- argument parsing: pull --model out of the args, leaving the command ---
 MODEL_CHOICE="super"
@@ -506,6 +577,13 @@ WARN
         echo "llmsrv.sh: capping --ctx-size ${CTX_SIZE} -> ${CONTEXT_LENGTH} (${MODEL_LABEL}'s own trained context; set LLMSRV_CTX_SIZE explicitly to override)" >&2
         CTX_SIZE="$CONTEXT_LENGTH"
     fi
+
+    # The memory-relevant subset of ExecStart's args, for fit_check
+    # (llama-fit-params rejects the server-only ones such as --alias).
+    FIT_ARGS=(--model "$MODEL" --ctx-size "$CTX_SIZE" --n-gpu-layers 99)
+    if [[ "$MODEL_CHOICE" == "super" ]]; then
+        FIT_ARGS+=(--flash-attn on --cache-type-k "$CACHE_TYPE_K" --cache-type-v "$CACHE_TYPE_V")
+    fi
 }
 
 # Each alias gets its own default port (models/aliases.json's "port" field)
@@ -615,6 +693,8 @@ $(model_resolution_report "# ")
 [Service]
 Type=simple
 WorkingDirectory=$(dirname "$LLAMA_SERVER")
+# Refuses (skips) the start when the model does not fit in available memory; see fit_check in llmsrv.sh.
+ExecCondition=$(readlink -f "${BASH_SOURCE[0]}") fit-check ${FIT_ARGS[@]}
 # "-" prefix: a redirector/Postgres outage must never block start/stop of the real server.
 ExecStartPre=-/home/zbrad/gh/redirector/hooks/register.sh register --name "${MODEL_ALIAS}" --slug "${MODEL_LABEL}" --description "LLM (llama.cpp)" --url "http://$(hostname):${PORT}"
 ExecStopPost=-/home/zbrad/gh/redirector/hooks/register.sh deregister --slug "${MODEL_LABEL}"
@@ -645,7 +725,9 @@ do_status() {
     else
         echo "not running: ${MODEL_LABEL}"
         model_resolution_report "  "
-        if [[ -f "$STOP_MARKER" ]]; then
+        if [[ "$(systemctl --user show -P ConditionResult "$UNIT_NAME" 2>/dev/null)" == no ]]; then
+            echo "(last start REFUSED by the fit check: not enough available memory -- see 'journalctl --user -u ${UNIT_NAME}')"
+        elif [[ -f "$STOP_MARKER" ]]; then
             echo "(known-good shutdown -- $(cat "$STOP_MARKER"))"
         else
             systemctl --user is-failed --quiet "$UNIT_NAME" 2>/dev/null && \
@@ -722,6 +804,7 @@ do_start() {
     model_resolution_report "llmsrv.sh: " >&2
     resolve_launch_config
     check_mem
+    fit_check "${FIT_ARGS[@]}" || die "not starting ${MODEL_LABEL}: it does not fit in available memory (see above)"
 
     rm -f "$STOP_MARKER"  # a fresh start makes any prior stop reason moot
     write_unit
