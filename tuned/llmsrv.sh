@@ -246,7 +246,11 @@ fit_check() {
     done
     [[ -f "$model" ]] || { echo "llmsrv.sh: fit check skipped: model not found at '${model}'" >&2; return 0; }
 
-    for t in "$(dirname "$LLAMA_SERVER")/llama-fit-params-tuned" "$(dirname "$LLAMA_SERVER")/llama-fit-params" "${REPODIR}/build/bin/llama-fit-params"; do
+    # Beside the real server binary: on a release install LLAMA_SERVER is the
+    # ~/.local/bin symlink, and the release's binaries sit in its target's directory.
+    local server_dir
+    server_dir="$(dirname "$(readlink -f "$LLAMA_SERVER")")"
+    for t in "${server_dir}/llama-fit-params-tuned" "${server_dir}/llama-fit-params" "${REPODIR}/build/bin/llama-fit-params"; do
         if [[ -x "$t" ]]; then tool="$t"; break; fi
     done
     if [[ -n "$tool" ]]; then
