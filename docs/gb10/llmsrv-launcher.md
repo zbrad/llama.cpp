@@ -30,7 +30,7 @@ also works, for a model not in the table.
 | `LLMSRV_PORT` | override the alias table's per-model default port | (from `aliases.json`) |
 | `LLMSRV_START_TIMEOUT_SEC` | how long to wait for `/health` before giving up | `300` |
 | `LLMSRV_CRITICAL_MEM_GIB` | `MemAvailable` abort floor during startup | `2` |
-| `LLMSRV_FIT_MARGIN_GIB` | `MemAvailable` required beyond the `fit_check` estimate (also read by the unit's `ExecCondition`, from the user manager's environment) | `16` |
+| `LLMSRV_FIT_MARGIN_GIB` | `MemAvailable` required beyond the `fit_check` estimate (written into the unit as `Environment=`, so its `ExecCondition` uses the same value) | `16` |
 | `LLMSRV_SLOT_SAVE_DIR` | per-model subdir for `/slots` save/restore/erase | `~/models/llmsrv-slots` |
 
 ## Getting llmsrv.sh + a matching binary

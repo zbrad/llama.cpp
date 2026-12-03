@@ -234,10 +234,11 @@ kv_type_bytes() {
 # FIT_MARGIN_GIB: measured 2026-12-03, a running server takes about 14 GiB
 # of MemAvailable beyond the estimate (Nemotron-3 Super UD-Q4_K_XL: estimate
 # 79.9 GiB, 94 GiB taken; Nemotron-3.5 Lightning MXFP4: 22.9 GiB, 37 GiB),
-# matching nvidia-smi's GPU figure; llama-server's 8 GiB host prompt cache
-# accounts for most of the rest.
+# matching nvidia-smi's GPU figure. llama-server's host prompt cache
+# (--cache-ram, default 8192 MiB) is likely most of the difference; that
+# split was not measured.
 fit_check() {
-    local tool="" t model="" prev="" arg est_mib="" how avail_mib need_mib
+    local tool="" t model="" prev="" arg est_mib="" how avail_mib need_mib msg
     local -a files
     for arg in "$@"; do
         [[ "$prev" == --model ]] && model="$arg"
@@ -249,7 +250,7 @@ fit_check() {
         if [[ -x "$t" ]]; then tool="$t"; break; fi
     done
     if [[ -n "$tool" ]]; then
-        est_mib="$("$tool" "$@" --fit-print on 2>/dev/null \
+        est_mib="$(timeout 60 "$tool" "$@" --fit-print on 2>/dev/null \
             | awk '$1 ~ /^(CUDA[0-9]+|Host)$/ { for (i = 2; i <= NF; i++) s += $i; n++ } END { if (n) print s }')" || est_mib=""
         how="llama-fit-params estimate"
     fi
@@ -264,11 +265,20 @@ fit_check() {
 
     avail_mib=$(( $(awk '/^MemAvailable:/ {print $2}' /proc/meminfo) / 1024 ))
     need_mib=$(( est_mib + FIT_MARGIN_GIB * 1024 ))
+    # LLMSRV_REFUSED_MARKER (set by the unit): systemd records nothing for an
+    # ExecCondition skip (ConditionResult is "no" before any start too), so the
+    # refusal is kept in this file for `llmsrv.sh status`.
     if (( avail_mib >= need_mib )); then
         echo "llmsrv.sh: fit check passed: need ${need_mib} MiB (${how} ${est_mib} + ${FIT_MARGIN_GIB} GiB margin), ${avail_mib} MiB available" >&2
+        [[ -z "${LLMSRV_REFUSED_MARKER:-}" ]] || rm -f "$LLMSRV_REFUSED_MARKER"
         return 0
     fi
-    echo "llmsrv.sh: REFUSED to start ${model}: need ${need_mib} MiB (${how} ${est_mib} + ${FIT_MARGIN_GIB} GiB margin), only ${avail_mib} MiB available. Stop other GPU-resident processes first (see nvidia-smi), or lower LLMSRV_FIT_MARGIN_GIB if this is known to be safe." >&2
+    msg="need ${need_mib} MiB (${how} ${est_mib} + ${FIT_MARGIN_GIB} GiB margin), only ${avail_mib} MiB available"
+    echo "llmsrv.sh: REFUSED to start ${model}: ${msg}. Stop other GPU-resident processes first (see nvidia-smi), or lower LLMSRV_FIT_MARGIN_GIB if this is known to be safe." >&2
+    if [[ -n "${LLMSRV_REFUSED_MARKER:-}" ]]; then
+        mkdir -p "$(dirname "$LLMSRV_REFUSED_MARKER")"
+        echo "$(date -u +%Y-%m-%dT%H:%M:%SZ): ${msg}" > "$LLMSRV_REFUSED_MARKER"
+    fi
     return 1
 }
 
@@ -609,6 +619,7 @@ UNIT_FILE="${UNIT_DIR}/${UNIT_NAME}"
 # do_start clears it (a fresh start makes any prior stop reason moot).
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/llmsrv"
 STOP_MARKER="${STATE_DIR}/${UNIT_NAME}.stopped"
+REFUSED_MARKER="${STATE_DIR}/${UNIT_NAME}.refused"  # written by fit_check when the unit's ExecCondition refuses a start
 
 # check_mem — refuse to start if there isn't enough free+reclaimable memory
 # to hold the model weights AND the KV cache at the (now-capped) CTX_SIZE,
@@ -694,6 +705,8 @@ $(model_resolution_report "# ")
 Type=simple
 WorkingDirectory=$(dirname "$LLAMA_SERVER")
 # Refuses (skips) the start when the model does not fit in available memory; see fit_check in llmsrv.sh.
+Environment=LLMSRV_FIT_MARGIN_GIB=${FIT_MARGIN_GIB}
+Environment=LLMSRV_REFUSED_MARKER=${REFUSED_MARKER}
 ExecCondition=$(readlink -f "${BASH_SOURCE[0]}") fit-check ${FIT_ARGS[@]}
 # "-" prefix: a redirector/Postgres outage must never block start/stop of the real server.
 ExecStartPre=-/home/zbrad/gh/redirector/hooks/register.sh register --name "${MODEL_ALIAS}" --slug "${MODEL_LABEL}" --description "LLM (llama.cpp)" --url "http://$(hostname):${PORT}"
@@ -725,8 +738,8 @@ do_status() {
     else
         echo "not running: ${MODEL_LABEL}"
         model_resolution_report "  "
-        if [[ "$(systemctl --user show -P ConditionResult "$UNIT_NAME" 2>/dev/null)" == no ]]; then
-            echo "(last start REFUSED by the fit check: not enough available memory -- see 'journalctl --user -u ${UNIT_NAME}')"
+        if [[ -f "$REFUSED_MARKER" ]]; then
+            echo "(last start REFUSED by the fit check at $(cat "$REFUSED_MARKER") -- see 'journalctl --user -u ${UNIT_NAME}')"
         elif [[ -f "$STOP_MARKER" ]]; then
             echo "(known-good shutdown -- $(cat "$STOP_MARKER"))"
         else
