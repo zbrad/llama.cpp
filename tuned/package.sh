@@ -34,8 +34,10 @@ echo "  CUDA      : ${CUDA_TAG}"
 echo ""
 
 # The exact set of files zbrad/ollama's deploy/fetch script consumes --
-# keep in sync with that script's copy list.
-BINARIES=(llama-server llama-quantize)
+# keep in sync with that script's copy list. llama-fit-params is for
+# llmsrv.sh's fit_check (its memory estimate before every start); its
+# libllama-fit-params-impl.so already ships through the SO_FILES glob below.
+BINARIES=(llama-server llama-quantize llama-fit-params)
 for b in "${BINARIES[@]}"; do
     if [[ ! -f "${BIN_DIR}/${b}" ]]; then
         echo "ERROR: ${BIN_DIR}/${b} not found. Build first (see usage above)." >&2
@@ -179,7 +181,7 @@ done
 ASSUME_PRESENT_RE='^(linux-vdso\.so|ld-linux|libc\.so|libm\.so|libdl\.so|libpthread\.so|librt\.so|libgcc_s\.so|libstdc\+\+\.so|libgomp\.so|libcuda\.so|libcudart\.so|libcublas\.so|libcublasLt\.so)'
 
 declare -A EXTRA_SYSTEM_LIBS=()
-for f in "${BIN_DIR}/llama-server" "${BIN_DIR}/llama-quantize" "${SO_FILES[@]}"; do
+for f in "${BINARIES[@]/#/${BIN_DIR}/}" "${SO_FILES[@]}"; do
     while IFS= read -r deppath; do
         [[ -n "${deppath}" ]] || continue
         dep_name="$(basename "${deppath}")"
@@ -374,7 +376,7 @@ else
     COMPAT_NOTES="$(bash "${REPODIR}/tuned/compat-notes.sh" "${GPU_TUNED_VARIANT}" "${CHECK_DIR}")"
     {
         echo "<!-- DRAFT — not yet published: review, then delete this line and commit -->"
-        redact_hostnames "llama-server-tuned + llama-quantize-tuned + $(( ${#SO_FILES[@]} )) shared libraries, single-arch (sm_${GPU_TUNED_CUDA_ARCH}), built against CUDA ${CUDA_VER}. Includes the Ollama-format GGUF compatibility shim. Web UI: ${UI_BUILD% *} (audited dependency set, tarball sha256 ${UI_BUILD#* }). Easiest setup: curl -fsSL https://raw.githubusercontent.com/zbrad/llama.cpp/tuned-builds/install.sh | bash -- fetches this release, models/aliases.json, and llmsrv.sh for you (that URL always has the current installer; it takes the helper files from this release's own tag). To deploy into an Ollama installation instead, see zbrad/ollama's tuned-builds fetch script, or manually: extract and copy llama-server + libs to your Ollama lib directory, symlinking llama-server into place (see zbrad/ollama's docs/local-llama-cpp.md)."
+        redact_hostnames "llama-server-tuned + llama-quantize-tuned + llama-fit-params-tuned + $((${#SO_FILES[@]} )) shared libraries, single-arch (sm_${GPU_TUNED_CUDA_ARCH}), built against CUDA ${CUDA_VER}. Includes the Ollama-format GGUF compatibility shim. Web UI: ${UI_BUILD% *} (audited dependency set, tarball sha256 ${UI_BUILD#* }). Easiest setup: curl -fsSL https://raw.githubusercontent.com/zbrad/llama.cpp/tuned-builds/install.sh | bash -- fetches this release, models/aliases.json, and llmsrv.sh for you (that URL always has the current installer; it takes the helper files from this release's own tag). To deploy into an Ollama installation instead, see zbrad/ollama's tuned-builds fetch script, or manually: extract and copy llama-server + libs to your Ollama lib directory, symlinking llama-server into place (see zbrad/ollama's docs/local-llama-cpp.md)."
         echo ""
         echo "NCCL ${LLAMA_TUNED_NCCL_VERSION}: $([[ -n "${LLAMA_TUNED_NCCL_DIR}" ]] && echo "from zbrad/nccl ${LLAMA_TUNED_NCCL_TAG}, built for ${CUDA_TAG}, linked statically into libggml-cuda; no libnccl.so is shipped or needed" || echo "the system libnccl2 this toolkit pins, bundled in the package")."
         echo ""
