@@ -98,7 +98,7 @@ gpu_tuned_verify_cuda_compat "${CUDA_SO}" "${CUDA_VER}"
 # "log newer than the build" gate would fail after every packaging run.)
 
 # The web UI embedded in llama-server must be the audited llama-ui-tuned build, from the same
-# tools/ui sources as this checkout; never upstream's lockfile built or downloaded by CMake.
+# ui/ sources as this checkout; never upstream's lockfile built or downloaded by CMake.
 UI_BUILD="$(bash "${REPODIR}/tuned/check-ui.sh" "${BUILD_DIR}")" || exit 1
 
 # The test venv tuned/full_test.sh ran the converter tests with is audited (H14, gpu_tuned_audit_venv): a known-vulnerable

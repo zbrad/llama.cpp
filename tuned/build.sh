@@ -7,7 +7,7 @@
 # Then: bash tuned/full_test.sh gb10 && bash tuned/package.sh gb10 (or tuned/release.sh).
 #
 # The CMake flags come from tuned/repo.env, the compiler and arch from the toolkit and device
-# files. The web UI must already be in tools/ui/dist (the llama-ui-tuned build): without it
+# files. The web UI must already be in ui/apps/chat/dist (the llama-ui-tuned build): without it
 # upstream's CMake would run `npm ci` on upstream's lockfile or download a UI.
 set -euo pipefail
 
@@ -19,8 +19,8 @@ source "${REPODIR}/tuned/env.sh" "${GPU_TUNED_ARG_VARIANT}" || exit 1
 
 BUILD_DIR="${LLAMA_TUNED_BUILD_DIR}"
 
-[[ -f "${REPODIR}/tools/ui/dist/index.html" ]] || {
-    echo "ERROR: ${REPODIR}/tools/ui/dist/index.html not found. Extract the ui/ tree of a llama-ui-tuned tarball there first" >&2
+[[ -f "${REPODIR}/ui/apps/chat/dist/index.html" ]] || {
+    echo "ERROR: ${REPODIR}/ui/apps/chat/dist/index.html not found. Extract the ui/ tree of a llama-ui-tuned tarball there first" >&2
     echo "       (see tuned/check-ui.sh); a build without it would fetch or npm-build an unaudited UI." >&2
     exit 1
 }
