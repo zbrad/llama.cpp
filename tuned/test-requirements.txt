@@ -9,6 +9,8 @@
 # Upstream pins torch==2.11.0, transformers==4.57.6 and protobuf<5, so `-r` of their file cannot be combined with the
 # fixes. Checked 2026-11-15: both converter tests pass with torch 2.13.0+cpu, transformers 5.23.0, protobuf 7.36.2,
 # setuptools 84.2.1, numpy 2.4.6. Re-check against upstream's files after each upstream merge.
+# filelock (pulled in by torch/transformers/huggingface-hub) is raised directly: 4.2.10 failed the audit on
+# 2026-12-09 with 30 advisories (CVE-2026-144333..144405), fixed in 4.3.0 (one in 4.2.12).
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch>=2.13.0
 transformers>=5.10.0
@@ -17,3 +19,4 @@ setuptools>=84.2
 numpy~=2.2.6; python_version < "3.14"
 numpy~=2.4.6; python_version >= "3.14"
 sentencepiece>=0.1.98,<0.3.0
+filelock>=4.3.0
