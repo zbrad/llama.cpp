@@ -4,14 +4,15 @@ Python counterpart of tuned/build.sh for the variants whose device file declares
 GPU_TUNED_HOST_OS=windows (rtx50-win first). Linux variants keep using build.sh; this
 script refuses them, so the two never disagree about one variant.
 
-    CUDA_TAG=cu134 TUNED_COMMON_DIR=<tuned-common checkout> python tuned/build.py rtx50-win
+    CUDA_TAG=cu134 python tuned/build.py rtx50-win
 
 Run it through tuned/win-build.ps1, which sets up MSVC, CUDA, CMake and Ninja first.
 
-The shared library and data come from python/tuned_common and devices/, toolkits/ in the
-tuned-common checkout TUNED_COMMON_DIR names, and its commit is recorded beside the build,
-because Python vendoring (a port of sync-common.sh) does not exist yet. Output layout
-and the release label match build.sh: tuned/build/<cuda-tag>/cmake/, release-label.
+The shared library and data are the vendored copies: tuned/common-py/tuned_common and
+tuned/common-data/ (tuned-common's tools/vendor.py; the commit is in tuned/vendor.json).
+The build directory matches build.sh's, tuned/build/<cuda-tag>/cmake/. Beside the build,
+build-info.json records the release tag, the target, the toolkit, and the llama.cpp and
+tuned-common commits (it replaces the text files release-label and tuned-common-commit).
 
 Windows differences from build.sh, each deliberate:
   - GGML_CUDA_NCCL=OFF: there is no Windows NCCL. repo.env's ON is overridden here.
@@ -21,6 +22,7 @@ Windows differences from build.sh, each deliberate:
     local path is compiled into the binaries. Needs a fresh build directory.
 """
 
+import json
 import logging
 import os
 import re
@@ -29,6 +31,19 @@ from pathlib import Path
 from subprocess import run
 
 REPO = Path(__file__).resolve().parent.parent
+DATA_DIR = REPO / "tuned" / "common-data"
+VENDOR_RECORD = REPO / "tuned" / "vendor.json"
+# The vendored tuned_common package (tuned/common-py), ahead of any installed copy.
+sys.path.insert(0, str(REPO / "tuned" / "common-py"))
+
+from tuned_common.build_jobs import BuildJobs  # noqa: E402
+from tuned_common.build_target import BuildTarget  # noqa: E402
+from tuned_common.build_tree import BuildTree  # noqa: E402
+from tuned_common.device_spec import DeviceSpec  # noqa: E402
+from tuned_common.git_repo import GitRepo  # noqa: E402
+from tuned_common.host_platform import HostPlatform  # noqa: E402
+from tuned_common.release_label import ReleaseLabel  # noqa: E402
+from tuned_common.toolkit_spec import ToolkitSpec  # noqa: E402
 
 logger = logging.getLogger("tuned.build")
 
@@ -111,6 +126,27 @@ class WindowsBuild:
             ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True
         ).stdout.strip()
 
+    def build_info(self, tag: str) -> dict:
+        """What this build is: release tag, target, toolkit and the commits it is built from.
+
+        A tree with uncommitted changes under tuned/ or the sources is marked modified,
+        so the record never claims a commit the binaries do not match.
+        """
+        record = json.loads(VENDOR_RECORD.read_text(encoding="utf-8"))
+        status = self.git(REPO, "status", "--porcelain", "--untracked-files=no")
+        return {
+            "release": tag,
+            "variant": self.target.variant,
+            "toolkit": self.toolkit.tag,
+            "nvcc": self.nvcc_version,
+            "cuda_arch": self.device.cuda_arch,
+            "llama_cpp": {
+                "commit": self.git(REPO, "rev-parse", "HEAD"),
+                "modified": bool(status),
+            },
+            "tuned_common": {"commit": record["commit"], "record": "tuned/vendor.json"},
+        }
+
     @classmethod
     def main(cls, argv: list[str]) -> int:
         """Build the variant named in argv[0]; 0 on success, 1 with a message otherwise."""
@@ -118,47 +154,28 @@ class WindowsBuild:
         if len(argv) != 1:
             print("usage: tuned/build.py <variant>", file=sys.stderr)
             return 1
-        common_dir = Path(os.environ.get("TUNED_COMMON_DIR", ""))
-        if not (common_dir / "python" / "tuned_common").is_dir():
-            print(
-                "ERROR: set TUNED_COMMON_DIR to a tuned-common checkout with python/tuned_common.",
-                file=sys.stderr,
-            )
-            return 1
-        sys.path.insert(0, str(common_dir / "python"))
         try:
-            cls(common_dir, argv[0]).build()
+            cls(argv[0]).build()
         except ValueError as e:
             print(f"ERROR: {e}", file=sys.stderr)
             return 1
         return 0
 
-    def __init__(self, common_dir: Path, variant: str) -> None:
+    def __init__(self, variant: str) -> None:
         """Load and check the variant and toolkit; nothing is written yet.
 
         Raises:
             ValueError: a check fails.
         """
-        from tuned_common.build_jobs import BuildJobs
-        from tuned_common.build_target import BuildTarget
-        from tuned_common.build_tree import BuildTree
-        from tuned_common.device_spec import DeviceSpec
-        from tuned_common.git_repo import GitRepo
-        from tuned_common.host_platform import HostPlatform
-        from tuned_common.release_label import ReleaseLabel
-        from tuned_common.toolkit_spec import ToolkitSpec
-
-        self._labels = ReleaseLabel
         self._repo = GitRepo(REPO)
         self._jobs = BuildJobs.default()
-        self.common_dir = common_dir
-        self.device = DeviceSpec.load(common_dir, variant)
+        self.device = DeviceSpec.load(DATA_DIR, variant)
         if self.device.host_os != "windows":
             raise ValueError(
                 f"{variant} is a {self.device.host_os} variant: use tuned/build.sh"
             )
         HostPlatform.assert_matches(self.device)
-        self.toolkit = ToolkitSpec.select(common_dir, variant)
+        self.toolkit = ToolkitSpec.select(DATA_DIR, variant)
         self.nvcc_version = self.toolkit.nvcc_version()
         self.toolkit.check_path(os.environ.get("PATH", ""))
         self.target = BuildTarget(variant, self.toolkit.tag)
@@ -181,20 +198,15 @@ class WindowsBuild:
             )
         self.check_cache(self.build_dir, self.toolkit.nvcc)
         self.tree.claim()
-        label = self._labels.allocate(self._repo)
-        tag = self._labels.native_tag(
+        label = ReleaseLabel.allocate(self._repo)
+        tag = ReleaseLabel.native_tag(
             self.target, label, self.upstream_version(REPO / "CMakeLists.txt")
         )
         self.build_dir.mkdir(parents=True, exist_ok=True)
-        (self.build_dir / "release-label").write_text(
-            tag + "\n", encoding="utf-8", newline="\n"
-        )
-        common_commit = self.git(self.common_dir, "rev-parse", "HEAD")
-        dirty = self.git(self.common_dir, "status", "--porcelain")
-        (self.build_dir / "tuned-common-commit").write_text(
-            f"{common_commit}{' (dirty)' if dirty else ''}\n",
-            encoding="utf-8",
-            newline="\n",
+        info = self.build_info(tag)
+        common_commit = info["tuned_common"]["commit"]
+        (self.build_dir / "build-info.json").write_text(
+            json.dumps(info, indent=2) + "\n", encoding="utf-8", newline="\n"
         )
         env = dict(os.environ)
         env["CL"] = (

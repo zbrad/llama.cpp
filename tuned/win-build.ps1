@@ -1,4 +1,4 @@
-# tuned/win-build.ps1 <variant> [-Toolkit cu134] [-Msvc 14.44] [-TunedCommon <dir>] -- the Windows
+# tuned/win-build.ps1 <variant> -Toolkit cu134 [-Msvc 14.44] -- the Windows
 # launcher for tuned/build.py: sets up the toolchain, then runs the Python build. All decisions
 # (variant, toolkit, flags, label) are build.py's; this file only builds the environment.
 #
@@ -11,8 +11,7 @@
 param(
     [Parameter(Mandatory)][string]$Variant,
     [Parameter(Mandatory)][string]$Toolkit,
-    [string]$Msvc = '14.44',
-    [string]$TunedCommon = "$HOME\gh\tuned-common"
+    [string]$Msvc = '14.44'
 )
 $ErrorActionPreference = 'Stop'
 
@@ -37,7 +36,6 @@ foreach ($d in "$cmakeDir\CMake\bin", "$cmakeDir\Ninja") {
 }
 $env:PATH = "$cmakeDir\CMake\bin;$cmakeDir\Ninja;$env:PATH"
 $env:CUDA_TAG = $Toolkit
-$env:TUNED_COMMON_DIR = $TunedCommon
 $env:CUDA_HOME = $null
 
 Write-Host "[tuned/win-build] cl=$cl"
