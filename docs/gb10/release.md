@@ -189,7 +189,8 @@ that was published should not be re-pointed.
 ## Consumers
 
 - `install.sh` resolves the newest matching release first and fetches its helper files from that
-  release's tag (`REPO_REF` overrides). The entry point to pipe is the branch URL,
+  release's tag (`REPO_REF` overrides). It skips GitHub pre-releases unless `LLAMA_CPP_TAG` names one or
+  `LLAMA_CPP_PRERELEASE=1` is set, and prints each choice it made with the reason and its override. The entry point to pipe is the branch URL,
   `https://raw.githubusercontent.com/zbrad/llama.cpp/tuned-builds/install.sh`, which always has the
   current installer.
 - zbrad/ollama's fetch script reads the tarball and expects `llama-server` and

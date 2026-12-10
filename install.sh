@@ -38,6 +38,11 @@
 # Env overrides:
 #   INSTALL_DIR                same as --dir
 #   LLAMA_CPP_VARIANT/LLAMA_CPP_CUDA_VERSION/LLAMA_CPP_TAG  (GPU release matching)
+#   LLAMA_CPP_PRERELEASE=1      let the automatic choice pick a GitHub pre-release too
+#                                (by default it skips them; LLAMA_CPP_TAG installs any tag)
+#
+# Every choice made without being told (variant, CUDA version, install dir, release,
+# helper-file ref) is printed with what was chosen, why, and the setting that overrides it.
 #   REPO_REF                    tag/commit to fetch aliases.json/llmsrv.sh/templates
 #                                from (default: the release tag itself)
 #   LLAMA_CPP_LOCAL_TARBALL     test an unpublished release: install this tarball (its
@@ -64,11 +69,13 @@ if [ -n "$LOCAL_TARBALL" ] || [ -n "$LOCAL_REPO" ]; then
 fi
 
 DEFAULT_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/llmsrv"
+INSTALL_DIR_FROM_ENV="${INSTALL_DIR:+1}"
 INSTALL_DIR="${INSTALL_DIR:-$DEFAULT_DIR}"
 IS_DEFAULT_DIR=true
 VARIANT="${LLAMA_CPP_VARIANT:-}"
 CUDA_VERSION="${LLAMA_CPP_CUDA_VERSION:-}"
 EXACT_TAG="${LLAMA_CPP_TAG:-}"
+ALLOW_PRERELEASE="${LLAMA_CPP_PRERELEASE:-0}"
 SKIP_SMOKE_TEST=false
 MODELS_DIRS=()
 HF_CACHE="${HF_HUB_CACHE:-}"
@@ -106,6 +113,9 @@ if [ -z "$VARIANT" ]; then
         *RTX*50*) VARIANT="rtx50" ;;
         *) die "could not auto-detect GPU variant from nvidia-smi output ('$gpu_name'); pass LLAMA_CPP_VARIANT explicitly" ;;
     esac
+    VARIANT_WHY="detected: nvidia-smi reports GPU '$gpu_name'; set LLAMA_CPP_VARIANT to override"
+else
+    VARIANT_WHY="from LLAMA_CPP_VARIANT"
 fi
 
 # --- Verify CPU architecture matches the variant ---
@@ -123,18 +133,27 @@ fi
 if [ -z "$CUDA_VERSION" ]; then
     if command -v nvcc >/dev/null 2>&1; then
         CUDA_VERSION="$(nvcc --version 2>/dev/null | grep -oE 'release [0-9]+\.[0-9]+' | awk '{print $2}')"
+        [ -n "$CUDA_VERSION" ] && CUDA_WHY="detected: the toolkit of the first nvcc on PATH ($(command -v nvcc)); set LLAMA_CPP_CUDA_VERSION to override"
     fi
     if [ -z "$CUDA_VERSION" ]; then
         CUDA_VERSION="$(nvidia-smi 2>/dev/null | grep -oE 'CUDA Version: [0-9]+\.[0-9]+' | awk '{print $3}')"
+        [ -n "$CUDA_VERSION" ] && CUDA_WHY="detected: no nvcc on PATH, so the newest CUDA the driver supports (nvidia-smi); set LLAMA_CPP_CUDA_VERSION to override"
     fi
     [ -n "$CUDA_VERSION" ] || die "could not auto-detect CUDA version; pass LLAMA_CPP_CUDA_VERSION explicitly"
+else
+    CUDA_WHY="from LLAMA_CPP_CUDA_VERSION"
 fi
 CUDA_TAG="cu${CUDA_VERSION//./}"
 CUDA_MAJOR="${CUDA_VERSION%%.*}"
 
-status "Install dir:  $INSTALL_DIR"
-status "Variant:      $VARIANT"
-status "CUDA version: $CUDA_VERSION ($CUDA_TAG)"
+if [ "$IS_DEFAULT_DIR" = true ]; then
+    if [ -n "${INSTALL_DIR_FROM_ENV:-}" ]; then DIR_WHY="from INSTALL_DIR"; else DIR_WHY="default, where llmsrv.sh looks without LLMSRV_HOME; --dir to change"; fi
+else
+    DIR_WHY="from --dir"
+fi
+status "Install dir:  $INSTALL_DIR ($DIR_WHY)"
+status "Variant:      $VARIANT ($VARIANT_WHY)"
+status "CUDA version: $CUDA_VERSION ($CUDA_TAG; $CUDA_WHY)"
 
 # newest_tag: reads tags on stdin, prints the newest. Three shapes exist:
 #   v<upstream-version>-<YYYYMMDD>.<seq>-<variant>-cu<N>  (current, from 2026-11-13; e.g. v1.0.0-20261114.0-gb10-cu134)
@@ -162,34 +181,61 @@ if [ -n "$LOCAL_TARBALL" ]; then
     base="$(basename "$LOCAL_TARBALL")"
     TAG="v${base#llama-cpp-}"; TAG="${TAG%.tar.gz}"
     [[ "$TAG" =~ ^v([0-9]+(\.[0-9]+)*-|0\.)[0-9]{8}\.[0-9]+-${VARIANT}-cu[0-9]+$ ]] || die "$base is not a llama-cpp-<version>-<date>.<seq>-${VARIANT}-cu<N>.tar.gz package"
+    RELEASE_WHY=("local package under test (LLAMA_CPP_LOCAL_TARBALL)")
 elif [ -z "$EXACT_TAG" ]; then
-    candidates="$(
+    # "<tag> <rel|pre>" per release: GitHub lists "tag_name" before "prerelease" in each release object.
+    # grep -o pulls out just those two fields, so it works whether the JSON is pretty-printed or on one line.
+    releases="$(
         curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=100" \
-            | grep -o '"tag_name": *"[^"]*"' \
-            | sed 's/.*"tag_name": *"\([^"]*\)"/\1/' \
-            | grep -E "^(v[0-9]+|v0\.[0-9]{8}\.[0-9]+|v[0-9]+(\.[0-9]+)*-[0-9]{8}\.[0-9]+)-${VARIANT}-cu[0-9]+\$" || true
+            | grep -o -E '"(tag_name|prerelease)": *("[^"]*"|true|false)' \
+            | awk '/"tag_name":/ { t = $0; sub(/.*"tag_name": *"/, "", t); sub(/".*/, "", t) }
+                   /"prerelease":/ { if (t != "") print t, ($0 ~ /true/ ? "pre" : "rel"); t = "" }' \
+            | grep -E "^(v[0-9]+|v0\.[0-9]{8}\.[0-9]+|v[0-9]+(\.[0-9]+)*-[0-9]{8}\.[0-9]+)-${VARIANT}-cu[0-9]+ " || true
     )"
-    [ -n "$candidates" ] || die "no releases found on $REPO matching variant '$VARIANT'"
+    [ -n "$releases" ] || die "no releases found on $REPO matching variant '$VARIANT'"
+    stable="$(echo "$releases" | awk '$2 == "rel" { print $1 }')"
+    pre="$(echo "$releases" | awk '$2 == "pre" { print $1 }')"
+    if [ "$ALLOW_PRERELEASE" = 1 ]; then pool="$(printf '%s\n%s\n' "$stable" "$pre" | sed '/^$/d')"; else pool="$stable"; fi
 
-    TAG="$(echo "$candidates" | grep -- "-${CUDA_TAG}\$" | newest_tag || true)"
+    exact_cuda() { grep -- "-${CUDA_TAG}\$" || true; }
+    same_major() { while read -r t; do [ -n "$t" ] || continue; t_cuda="${t##*-cu}"; [ "${t_cuda:0:2}" = "$CUDA_MAJOR" ] && echo "$t"; done; true; }
+
+    match=exact_cuda
+    TAG="$(echo "$pool" | exact_cuda | newest_tag)"
     if [ -z "$TAG" ]; then
-        TAG="$(
-            echo "$candidates" | while read -r t; do
-                t_cuda="${t##*-cu}"
-                t_major="${t_cuda:0:2}"
-                [ "$t_major" = "$CUDA_MAJOR" ] && echo "$t"
-            done | newest_tag
-        )"
-        [ -n "$TAG" ] && status "NOTE: no exact CUDA ${CUDA_VERSION} release for ${VARIANT}; falling back to $TAG (same CUDA major, minor-version compatible)"
+        match=same_major
+        TAG="$(echo "$pool" | same_major | newest_tag)"
     fi
-    [ -n "$TAG" ] || die "no release found matching variant '$VARIANT' and CUDA major ${CUDA_MAJOR}.x"
+    kind="release"; [ "$ALLOW_PRERELEASE" = 1 ] && kind="release or pre-release (LLAMA_CPP_PRERELEASE=1)"
+    if [ -z "$TAG" ]; then
+        newest_pre="$(echo "$pre" | same_major | newest_tag)"
+        [ -n "$newest_pre" ] && die "no full release for variant '$VARIANT' and CUDA ${CUDA_MAJOR}.x; only pre-releases (newest: $newest_pre). Install one with LLAMA_CPP_TAG=$newest_pre, or let the choice include them with LLAMA_CPP_PRERELEASE=1"
+        die "no release found matching variant '$VARIANT' and CUDA major ${CUDA_MAJOR}.x"
+    fi
+    n_matching="$(echo "$pool" | $match | grep -c . || true)"
+    if [ "$match" = exact_cuda ]; then
+        RELEASE_WHY=("newest $kind for ${VARIANT} ${CUDA_TAG} (of ${n_matching}; ranked by upstream version, then date, then sequence); set LLAMA_CPP_TAG to pin another")
+    else
+        RELEASE_WHY=("no $kind for ${VARIANT} ${CUDA_TAG}, so the newest for CUDA ${CUDA_MAJOR}.x (of ${n_matching}): CUDA minor-version compatibility lets a ${CUDA_MAJOR}.y build run on this driver; set LLAMA_CPP_TAG to pin another")
+    fi
+    if [ "$ALLOW_PRERELEASE" != 1 ]; then
+        newer_pre="$(echo "$pre" | $match | while read -r p; do
+            [ -n "$p" ] && [ "$(printf '%s\n%s\n' "$TAG" "$p" | newest_tag)" = "$p" ] && echo "$p"; done; true)"
+        if [ -n "$newer_pre" ]; then
+            RELEASE_WHY+=("skipped $(echo "$newer_pre" | grep -c .) newer pre-release(s): $(echo "$newer_pre" | paste -sd " ")")
+            RELEASE_WHY+=("(pre-releases are skipped unless asked for: LLAMA_CPP_TAG=<tag> installs one, LLAMA_CPP_PRERELEASE=1 lets the choice include them)")
+        fi
+    fi
 else
     TAG="$EXACT_TAG"
+    RELEASE_WHY=("from LLAMA_CPP_TAG")
 fi
 status "Release: $TAG"
+for line in "${RELEASE_WHY[@]}"; do status "  $line"; done
+if [ -z "$REPO_REF" ]; then REF_WHY="the release's own tag; set REPO_REF to override"; else REF_WHY="from REPO_REF"; fi
 REPO_REF="${REPO_REF:-$TAG}"
 RAW_BASE="https://raw.githubusercontent.com/${REPO}/${REPO_REF}"
-if [ -n "$LOCAL_REPO" ]; then status "Helper files: from the checkout ${LOCAL_REPO} (local test)"; else status "Helper files: from ${REPO_REF}"; fi
+if [ -n "$LOCAL_REPO" ]; then status "Helper files: from the checkout ${LOCAL_REPO} (local test)"; else status "Helper files: from ${REPO_REF} (${REF_WHY})"; fi
 
 # fetch_file <path in the repo> <destination>: the file at REPO_REF, or from the local checkout.
 fetch_file() {
