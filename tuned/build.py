@@ -140,13 +140,16 @@ class WindowsBuild:
             ValueError: a check fails.
         """
         from tuned_common.build_jobs import BuildJobs
+        from tuned_common.build_target import BuildTarget
         from tuned_common.build_tree import BuildTree
         from tuned_common.device_spec import DeviceSpec
+        from tuned_common.git_repo import GitRepo
         from tuned_common.host_platform import HostPlatform
         from tuned_common.release_label import ReleaseLabel
         from tuned_common.toolkit_spec import ToolkitSpec
 
         self._labels = ReleaseLabel
+        self._repo = GitRepo(REPO)
         self._jobs = BuildJobs.default()
         self.common_dir = common_dir
         self.device = DeviceSpec.load(common_dir, variant)
@@ -158,7 +161,8 @@ class WindowsBuild:
         self.toolkit = ToolkitSpec.select(common_dir, variant)
         self.nvcc_version = self.toolkit.nvcc_version()
         self.toolkit.check_path(os.environ.get("PATH", ""))
-        self.tree = BuildTree(REPO, self.toolkit.tag)
+        self.target = BuildTarget(variant, self.toolkit.tag)
+        self.tree = BuildTree(REPO, self.target)
         self.build_dir = Path(
             os.environ.get("LLAMA_TUNED_BUILD_DIR") or self.tree.out_dir("build")
         )
@@ -176,13 +180,10 @@ class WindowsBuild:
                 "npm-build an unaudited UI."
             )
         self.check_cache(self.build_dir, self.toolkit.nvcc)
-        self.tree.claim(self.device.variant)
-        label = self._labels.allocate(REPO)
+        self.tree.claim()
+        label = self._labels.allocate(self._repo)
         tag = self._labels.native_tag(
-            self.device.variant,
-            self.toolkit.tag,
-            label,
-            self.upstream_version(REPO / "CMakeLists.txt"),
+            self.target, label, self.upstream_version(REPO / "CMakeLists.txt")
         )
         self.build_dir.mkdir(parents=True, exist_ok=True)
         (self.build_dir / "release-label").write_text(
