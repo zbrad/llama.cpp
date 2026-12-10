@@ -161,7 +161,7 @@ release.
 ## Toolkit and build settings
 
 - `tuned/common-data/` is vendored from [zbrad/tuned-common](https://github.com/zbrad/tuned-common)
-  with `tuned/sync-common.sh sync`: the shared device file (`devices/gb10.conf`:
+  with tuned-common's `tools/vendor.py --repo <this repo> sync`: the shared device file (`devices/gb10.conf`:
   platform, arch, hardware label) and the toolkit definitions
   (`toolkits/cuNNN.env`: versioned `CUDA_HOME`, `nvcc` release, `libnccl2`
   version). Do not edit them here; change them in tuned-common.

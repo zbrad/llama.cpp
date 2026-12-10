@@ -59,8 +59,8 @@ bump. The build number `llama-server --version` also prints is not the release i
 - `gguf_shard_verifier.py`, `fixtures/`: GGUF integrity check against the source Hugging Face repo, and generators for
   the synthetic `nemotron_h_moe` fixtures used by the ollama-compat tests.
 - `tests/`: pytest tests for the tooling (`python -m pytest tuned/tests`).
-- `common-data/`, `common.sh`, `common.sh.sha`: vendored from tuned-common; refresh with `sync-common.sh check|sync`,
-  do not hand-edit.
+- `common-data/`, `common-py/`, `common.sh`, `vendor.json`: vendored from tuned-common; refresh from a tuned-common
+  checkout with `python3 tools/vendor.py --repo <this repo> check|sync`, do not hand-edit.
 - `repo.env`: llama.cpp's own CMake flags (`GGML_CUDA_*`, `LLAMA_OPENSSL=ON`, ...). It may add settings but not change a
   shared key.
 - `compliance.conf`: read by tuned-common's `tools/tuned_compliance.sh`; records attestations, exceptions and n/a

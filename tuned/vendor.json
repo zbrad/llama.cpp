@@ -1,0 +1,216 @@
+{
+  "source": "zbrad/tuned-common",
+  "tool": "tools/vendor.py",
+  "commit": "4073bf0847430baf11156f085ccc365a46e4a106",
+  "last_run": {
+    "target": "4073bf0847430baf11156f085ccc365a46e4a106",
+    "base": "a3ddc353882b4bec4d63744f5a78666fa7fd544c",
+    "result": "ok",
+    "message": "",
+    "files": [
+      {
+        "dest": "tuned/common-data/constraints/rtx40-win.txt",
+        "source": "constraints/rtx40-win.txt",
+        "outcome": "added",
+        "sha256": "1b192fd8dea0341a9706492da6e8d306f1aa80a64002b3210443fac9a5d27c4d",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-data/constraints/rtx50-win.txt",
+        "source": "constraints/rtx50-win.txt",
+        "outcome": "added",
+        "sha256": "1938cef439b9444445f3f6565d61435a68401f8eaaafbbed026793b0f87c9a52",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-data/devices/gb10.conf",
+        "source": "devices/gb10.conf",
+        "outcome": "unchanged",
+        "sha256": "11e495f32fe21594e99f85d4ca0576ae48c96ec75de28b705c74ec0b496a9f36",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-data/devices/n1x-win.conf",
+        "source": "devices/n1x-win.conf",
+        "outcome": "unchanged",
+        "sha256": "62e7a724684d84e357bbfd9cb8bcf80facb4cf25e75f094f78ded6fe68ac42d3",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-data/devices/n1x.conf",
+        "source": "devices/n1x.conf",
+        "outcome": "kept",
+        "sha256": "85f8b15bf55caa281d7b426e267c1c34b5109e90878301443e4babb5e02f6f53",
+        "note": "not upstream, nor at a3ddc35: a local file"
+      },
+      {
+        "dest": "tuned/common-data/devices/rtx40-win.conf",
+        "source": "devices/rtx40-win.conf",
+        "outcome": "unchanged",
+        "sha256": "8c5eb1f1a470f85970bf5a9baaac51fc4b8f10af8e4744dcf346f7ecdd3387bf",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-data/devices/rtx40.conf",
+        "source": "devices/rtx40.conf",
+        "outcome": "unchanged",
+        "sha256": "279a36f6f2882d1eb3c04f3c2bab3b193ce6ece2042dd2e02803c01a12914e0a",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-data/devices/rtx50-win.conf",
+        "source": "devices/rtx50-win.conf",
+        "outcome": "unchanged",
+        "sha256": "7c574f8362bf862621678102ee73e54e16c80f87fb3b286696e4ba9a0701bae7",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-data/devices/rtx50.conf",
+        "source": "devices/rtx50.conf",
+        "outcome": "unchanged",
+        "sha256": "1ddb538e3f6276287ea0beef50160e404d8f6b9217249d10f64f29b1aae2dbeb",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-data/toolkits/cu133.env",
+        "source": "toolkits/cu133.env",
+        "outcome": "unchanged",
+        "sha256": "b37ab16a6721f727f7b9f7574040eeb45504ac9c4dba32351964223a4aeec605",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-data/toolkits/cu134.env",
+        "source": "toolkits/cu134.env",
+        "outcome": "unchanged",
+        "sha256": "d85e3f536acf2e5cd232b67543defe6ee3040d771226e531d285015c9f56a251",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-data/toolkits/cu135.env",
+        "source": "toolkits/cu135.env",
+        "outcome": "unchanged",
+        "sha256": "ade8357b9ee6a2981db55c2da9d2d5661cb3e9d8ae125aa2d4f7cd6f4fa8274f",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-data/toolkits/rtx50-win-cu134.env",
+        "source": "toolkits/rtx50-win-cu134.env",
+        "outcome": "added",
+        "sha256": "a04928415b2212e3b7bf0c3d8a13409b0bfbc005e9d8086c46a95ae2c3682c69",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-py/tuned_common/__init__.py",
+        "source": "python/tuned_common/__init__.py",
+        "outcome": "added",
+        "sha256": "b40ae880b2f1208456d051ac6c40abd3de9cddbd9ffe16ca127e35dce23d0243",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-py/tuned_common/build_jobs.py",
+        "source": "python/tuned_common/build_jobs.py",
+        "outcome": "added",
+        "sha256": "03bef3863aa2efd16ad848b71e8d785cd83430799c75049d40a7738d8348d1de",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-py/tuned_common/build_target.py",
+        "source": "python/tuned_common/build_target.py",
+        "outcome": "added",
+        "sha256": "b5557237ea1afc920d4927c8cccdd22075387eba0419a18ebb665284f3af0585",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-py/tuned_common/build_tree.py",
+        "source": "python/tuned_common/build_tree.py",
+        "outcome": "added",
+        "sha256": "7ef9d2d813a9a1d9ec7a66d87f2c5da067ab619b2cf9283b7865f9aee170e896",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-py/tuned_common/commit_info.py",
+        "source": "python/tuned_common/commit_info.py",
+        "outcome": "added",
+        "sha256": "b8f38bc9fd0e014d7578119515bc7d2075ccba4094fe18e13f84dda64dca8b26",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-py/tuned_common/date_label.py",
+        "source": "python/tuned_common/date_label.py",
+        "outcome": "added",
+        "sha256": "b6e4dafb7677498871bd92d9f42e53827e8ecd5249b6fb5cf8267a88e8ff35c3",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-py/tuned_common/device_spec.py",
+        "source": "python/tuned_common/device_spec.py",
+        "outcome": "added",
+        "sha256": "e7e3a01b57e6d98289e174c0b7dc6299d4599502ad1a3d9129a486870c25ef18",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-py/tuned_common/env_file.py",
+        "source": "python/tuned_common/env_file.py",
+        "outcome": "added",
+        "sha256": "a091959ed68c7d5d852b2fce0e97d0e2ef184870a040438cfbe5a4a7e2ac5f7c",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-py/tuned_common/git_fields.py",
+        "source": "python/tuned_common/git_fields.py",
+        "outcome": "added",
+        "sha256": "64a713fbca978c5a35edb0228546888c8c6c7a6a0fe46305dff60a0ad3c7eac7",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-py/tuned_common/git_repo.py",
+        "source": "python/tuned_common/git_repo.py",
+        "outcome": "added",
+        "sha256": "dd0006e5ea472bd71a1b21d5f7553f40fabebba111d60d9cad45f16333ca4b06",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-py/tuned_common/host_platform.py",
+        "source": "python/tuned_common/host_platform.py",
+        "outcome": "added",
+        "sha256": "054fd31727d50261a2bfb1ce9d5e1f72b5f58ec9968cb21285ce3b0030a3187d",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-py/tuned_common/release_label.py",
+        "source": "python/tuned_common/release_label.py",
+        "outcome": "added",
+        "sha256": "bf2721368110b4e4e10bd403c3634be759e4cf4bdb64600b612139986b23a9af",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common-py/tuned_common/toolkit_spec.py",
+        "source": "python/tuned_common/toolkit_spec.py",
+        "outcome": "added",
+        "sha256": "44ae6063fceda60855a9747236328e3b4932364795e188706ccacbfa02ab117a",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common.sh",
+        "source": "tuned-common.sh",
+        "outcome": "updated",
+        "sha256": "145702945e0e91e5f250516192d4b77db070c436e0f1e1c24f207b4e00b96d28",
+        "note": ""
+      },
+      {
+        "dest": "tuned/common.sh.sha",
+        "source": null,
+        "outcome": "retired",
+        "sha256": null,
+        "note": "sync-common.sh file; see the record"
+      },
+      {
+        "dest": "tuned/sync-common.sh",
+        "source": null,
+        "outcome": "retired",
+        "sha256": null,
+        "note": "sync-common.sh file; see the record"
+      }
+    ]
+  }
+}
