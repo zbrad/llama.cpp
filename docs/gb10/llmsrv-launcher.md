@@ -54,12 +54,30 @@ anywhere else (including the current folder); in that case, tell
 `llmsrv.sh` where to look via `LLMSRV_HOME=<path>` (the script prints the
 exact command to use at the end).
 
-`install.sh` itself is pinned by default to a `tuning-vN` tag rather than
-floating on the `tuned-builds` branch tip, so it doesn't drift for reasons
-unrelated to the installer (an upstream sync, an unrelated tuning commit,
-etc.) -- see its own header comment for the full set of overrides
-(`REPO_REF` to pin an exact tag/commit, `LLAMA_CPP_TAG` to pin an exact GPU
-release instead of auto-detecting).
+Which versions you get:
+
+- **The installer** is whatever URL you fetch. The URL above is the
+  `tuned-builds` branch, so it is always the current installer, and fixes to it
+  reach every new install. To repeat an install exactly, fetch the installer
+  from a release tag instead
+  (`https://raw.githubusercontent.com/zbrad/llama.cpp/<tag>/install.sh`); it
+  then behaves as it did at that release, including any since-fixed behaviour.
+- **Everything it installs comes from one release.** It picks the release
+  first: the newest full release for this GPU variant and CUDA version (or the
+  same CUDA major, which CUDA's minor-version compatibility allows). GitHub
+  pre-releases are skipped. It then takes `llmsrv.sh`, `models/aliases.json`
+  and the chat templates from that release's own tag, so the binaries and the
+  helper files always match. They do not follow the branch tip.
+- **Every automatic choice is printed** with the reason and the setting that
+  overrides it: `LLAMA_CPP_VARIANT`, `LLAMA_CPP_CUDA_VERSION`, `LLAMA_CPP_TAG`
+  (install this exact release, pre-release or not), `LLAMA_CPP_PRERELEASE=1`
+  (let the automatic choice include pre-releases), and `REPO_REF` (take the
+  helper files from another tag or commit). The header comment of `install.sh`
+  lists them all.
+
+Until 2026-10-15 the helper files came from a fixed source tag (`tuning-vN`,
+last `tuning-v30`) rather than from the release; release tags replaced that,
+and the `tuning-vN` tags are no longer created.
 
 ## Process management
 
