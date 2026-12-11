@@ -64,7 +64,7 @@ It holds `release` (the identity, first), `component`, `variant`, `hardware`, `a
    CUDA_TAG=cu133 bash tuned/smoke_test.sh gb10   # installs the tarball with install.sh and uses it
    ```
 
-   `build.sh` needs the audited UI in `tools/ui/dist` (see `tuned/check-ui.sh`) and refuses a build directory
+   `build.sh` needs the audited UI in `tools/ui/dist` (see `tuned/check_ui.py`) and refuses a build directory
    configured for another toolkit or checkout. `full_test.sh` runs the whole ctest suite, including the `model`
    tests, which download small models from Hugging Face. `package.sh` only packages: it never tags or publishes;
    it checks the tarball as extracted (below). `smoke_test.sh` runs `install.sh` against the local tarball

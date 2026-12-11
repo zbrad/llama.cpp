@@ -1,8 +1,8 @@
 """tuned/check_ui.py <build-dir> -- refuse unless the web UI embedded in a build is the audited one.
 
-Python replacement for tuned/check-ui.sh, so the check runs the same on Linux and native
-Windows. It refuses unless the UI embedded in <build-dir>'s llama-server is the one built by
-the llama-ui-tuned repo (patched dependency set, audited), and that UI was built from the same
+It replaced tuned/check-ui.sh, so the check runs the same on Linux and native Windows.
+It refuses unless the UI embedded in <build-dir>'s llama-server is the one built by the
+llama-ui-tuned repo (patched dependency set, audited), and that UI was built from the same
 ui/ sources (ui/apps/chat and the ui/lib packages it builds from) this checkout has.
 
 Why: upstream's CMake falls back to `npm ci` of upstream's lockfile, or to a download, when

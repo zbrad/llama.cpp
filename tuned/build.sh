@@ -21,7 +21,7 @@ BUILD_DIR="${LLAMA_TUNED_BUILD_DIR}"
 
 [[ -f "${REPODIR}/ui/apps/chat/dist/index.html" ]] || {
     echo "ERROR: ${REPODIR}/ui/apps/chat/dist/index.html not found. Extract the ui/ tree of a llama-ui-tuned tarball there first" >&2
-    echo "       (see tuned/check-ui.sh); a build without it would fetch or npm-build an unaudited UI." >&2
+    echo "       (see tuned/check_ui.py); a build without it would fetch or npm-build an unaudited UI." >&2
     exit 1
 }
 

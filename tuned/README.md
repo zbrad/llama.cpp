@@ -8,7 +8,7 @@ selects the toolkit (`CUDA_TAG=cu134` or `CUDA_VER=13.4`) and refuses to guess o
 
 - **The web UI.** `build.sh` stops unless `ui/apps/chat/dist/index.html` exists: extract the `ui/` tree of a
   [llama-ui-tuned](https://github.com/zbrad/llama-ui-tuned) tarball there. Without it, upstream's CMake would run
-  `npm ci` on upstream's lockfile or download a UI. `check-ui.sh <build-dir>` verifies the UI embedded in a build is
+  `npm ci` on upstream's lockfile or download a UI. `check_ui.py <build-dir>` verifies the UI embedded in a build is
   that tarball's and was built from this checkout's `ui/` sources (`ui/apps/chat` and the `ui/lib` packages it
   builds from).
 - **NCCL.** `nccl.pins` pins a `zbrad/nccl` release per variant and toolkit (linked statically). A toolkit with no pin

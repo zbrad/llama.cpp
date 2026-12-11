@@ -99,7 +99,7 @@ gpu_tuned_verify_cuda_compat "${CUDA_SO}" "${CUDA_VER}"
 
 # The web UI embedded in llama-server must be the audited llama-ui-tuned build, from the same
 # ui/ sources as this checkout; never upstream's lockfile built or downloaded by CMake.
-UI_BUILD="$(bash "${REPODIR}/tuned/check-ui.sh" "${BUILD_DIR}")" || exit 1
+UI_BUILD="$(python3 "${REPODIR}/tuned/check_ui.py" "${BUILD_DIR}")" || exit 1
 
 # The test venv tuned/full_test.sh ran the converter tests with is audited (H14, gpu_tuned_audit_venv): a known-vulnerable
 # package that has a fixed release fails the package, as for a wheel's dependencies (H9). Accept one in
