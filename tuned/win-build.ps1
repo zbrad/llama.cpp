@@ -1,8 +1,14 @@
-# tuned/win-build.ps1 <variant> -Toolkit cu134 [-Msvc 14.44] -- the Windows
-# launcher for tuned/build.py: sets up the toolchain, then runs the Python build. All decisions
-# (variant, toolkit, flags, label) are build.py's; this file only builds the environment.
+# tuned/win-build.ps1 <variant> -Toolkit cu134 [-Msvc 14.44] [-Step build|test] -- the Windows
+# launcher for tuned/build.py (-Step build, the default) and tuned/full_test.py (-Step test):
+# sets up the toolchain, then runs the Python step. All decisions (variant, toolkit, flags,
+# label) are the Python's; this file only builds the environment.
 #
 #   pwsh -File tuned/win-build.ps1 rtx50-win -Toolkit cu134
+#   pwsh -File tuned/win-build.ps1 rtx50-win -Toolkit cu134 -Step test
+#
+# For -Step test, an unset HF_TOKEN is loaded from ~/.secrets/env/huggingface.env with the
+# dotfiles' Use-Secret (the pwsh side of bash's `hf enable`), so the model downloads are
+# authenticated; without that file they run anonymously.
 #
 # Toolchain: the dotfiles env profile's `envon msvc:<ver>,cuda:<x.y>` (cl, link, INCLUDE, LIB,
 # nvcc), plus the CMake and Ninja bundled with the same Visual Studio that holds that MSVC
@@ -11,7 +17,8 @@
 param(
     [Parameter(Mandatory)][string]$Variant,
     [Parameter(Mandatory)][string]$Toolkit,
-    [string]$Msvc = '14.44'
+    [string]$Msvc = '14.44',
+    [ValidateSet('build', 'test')][string]$Step = 'build'
 )
 $ErrorActionPreference = 'Stop'
 
@@ -40,5 +47,14 @@ $env:CUDA_HOME = $null
 
 Write-Host "[tuned/win-build] cl=$cl"
 Write-Host "[tuned/win-build] cmake=$((Get-Command cmake.exe).Source) ninja=$((Get-Command ninja.exe).Source)"
-& python3 (Join-Path $PSScriptRoot 'build.py') $Variant
+if ($Step -eq 'test') {
+    $hfEnv = Join-Path $HOME '.secrets\env\huggingface.env'
+    if (-not $env:HF_TOKEN -and (Test-Path -LiteralPath $hfEnv)) {
+        . "$HOME\gh\dotfiles\windows\profile.d\01-env.ps1"
+        Use-Secret huggingface
+    }
+    & python3 (Join-Path $PSScriptRoot 'full_test.py') $Variant
+} else {
+    & python3 (Join-Path $PSScriptRoot 'build.py') $Variant
+}
 exit $LASTEXITCODE
