@@ -16,17 +16,25 @@ The ctest "python" tests run `python3` from PATH and import the converter (torch
 ...). As on Linux, they get a per-toolkit venv, tuned/build/<cuda-tag>/test-venv, with
 tuned/test-requirements.txt and this checkout's gguf-py (editable), first on PATH. A
 Windows venv has no python3.exe, so its python.exe is copied to that name.
+
+Three tests find their data files from __FILE__ (tests/../models/templates/..., ../scripts/
+...), which the build's /pathmap rewrites to the relative llama.cpp\\tests. ctest runs every
+test from the build directory, where that path does not exist, so ctest skips them
+(PATH_TRIMMED_TESTS) and this script runs their ctest commands itself from the checkout's
+parent directory, where llama.cpp\\tests is the real tests/ directory. Their output and
+results go in the same log, and any failure fails the run.
 """
 
 import json
 import logging
 import os
+import re
 import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from subprocess import PIPE, STDOUT, Popen, run
-from typing import Optional
+from typing import Optional, TextIO
 
 REPO = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO / "tuned" / "common-data"
@@ -39,9 +47,14 @@ from tuned_common.device_spec import DeviceSpec  # noqa: E402
 from tuned_common.host_platform import HostPlatform  # noqa: E402
 from tuned_common.toolkit_spec import ToolkitSpec  # noqa: E402
 
+from build import PATHMAP_NAME  # noqa: E402
+
 logger = logging.getLogger("tuned.full_test")
 
 PIP_QUIET = ["--quiet", "--disable-pip-version-check"]
+CTEST = ["ctest", "-C", "Release"]
+# ctest test names whose data paths come from __FILE__ (see the module docstring).
+PATH_TRIMMED_TESTS = ("test-jinja", "test-jinja-py", "test-mtmd-impl")
 
 
 class WindowsFullTest:
@@ -85,6 +98,69 @@ class WindowsFullTest:
         """The python3 a child process started with <path> would run, or None."""
         found = shutil.which("python3", path=path)
         return Path(found) if found else None
+
+    @staticmethod
+    def exclude_regex(names: tuple[str, ...]) -> str:
+        """A ctest -E regex matching exactly <names>."""
+        return "^(" + "|".join(re.escape(n) for n in names) + ")$"
+
+    @staticmethod
+    def trimmed_cwd(repo: Path) -> Path:
+        """The directory in which PATHMAP_NAME\\tests is this checkout's tests/.
+
+        Raises:
+            ValueError: the checkout's directory is not named PATHMAP_NAME.
+        """
+        if repo.name != PATHMAP_NAME:
+            raise ValueError(
+                f"{repo} is not named {PATHMAP_NAME}: the binaries' trimmed paths "
+                f"({PATHMAP_NAME}\\tests) cannot resolve to its tests/"
+            )
+        return repo.parent
+
+    @staticmethod
+    def commands_from_show_only(
+        show_only: dict, names: tuple[str, ...]
+    ) -> dict[str, list[str]]:
+        """Each named test's command from ctest --show-only=json-v1 output.
+
+        Raises:
+            ValueError: a name is not a ctest test (renamed upstream?), or it sets
+                properties this runner does not apply.
+        """
+        tests = {t["name"]: t for t in show_only.get("tests", [])}
+        commands = {}
+        for name in names:
+            test = tests.get(name)
+            if test is None:
+                raise ValueError(f"ctest has no test {name}: update PATH_TRIMMED_TESTS")
+            extra = {p["name"] for p in test.get("properties", [])} - {
+                "LABELS",
+                "WORKING_DIRECTORY",
+            }
+            if extra:
+                raise ValueError(f"{name} sets {sorted(extra)}, which are not applied")
+            commands[name] = list(test["command"])
+        return commands
+
+    @staticmethod
+    def stream(cmd: list[str], cwd: Path, env: dict[str, str], log: TextIO) -> int:
+        """Run <cmd>, copying its output to stdout and <log>; its exit status."""
+        proc = Popen(
+            cmd,
+            cwd=cwd,
+            env=env,
+            stdout=PIPE,
+            stderr=STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            sys.stdout.write(line)
+            log.write(line)
+        return proc.wait()
 
     @classmethod
     def main(cls, argv: list[str]) -> int:
@@ -186,38 +262,67 @@ class WindowsFullTest:
             f"release: {release}",
             f"build:   {self.build_dir}",
             "gates: toolkit bin first on PATH (ToolkitSpec.check_path)",
-            "tests:   ctest, all labels (main, model, python)",
+            "tests:   ctest, all labels (main, model, python); "
+            f"{', '.join(PATH_TRIMMED_TESTS)} run directly from "
+            f"{self.trimmed_cwd(REPO)} (trimmed __FILE__)",
             f"python:  {versions} in {self.venv}",
             f"hf token: {'set' if os.environ.get('HF_TOKEN') else 'unset (anonymous)'}",
             "",
         ]
 
-    def run(self) -> int:
-        """Set up the venv, run ctest into the log; ctest's exit status.
+    def direct_commands(self, env: dict[str, str]) -> dict[str, list[str]]:
+        """The ctest commands of PATH_TRIMMED_TESTS, as ctest would run them.
 
         Raises:
-            ValueError: the venv cannot be set up.
+            ValueError: ctest cannot list the tests, or a test is missing.
+        """
+        listing = run(
+            [*CTEST, "--show-only=json-v1"],
+            cwd=self.build_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        if listing.returncode != 0:
+            raise ValueError(f"ctest --show-only failed: {listing.stderr.strip()}")
+        return self.commands_from_show_only(
+            json.loads(listing.stdout), PATH_TRIMMED_TESTS
+        )
+
+    def run(self) -> int:
+        """Set up the venv, run ctest and the direct tests into the log.
+
+        Returns:
+            ctest's exit status, else the first failing direct test's, else 0.
+
+        Raises:
+            ValueError: the venv cannot be set up, or the direct tests cannot be found.
         """
         path = self.setup_venv()
+        env = {**os.environ, "PATH": path}
+        cwd = self.trimmed_cwd(REPO)
+        direct = self.direct_commands(env)
         self.log.parent.mkdir(parents=True, exist_ok=True)
         with self.log.open("w", encoding="utf-8", newline="\n") as log:
             log.write("\n".join(self.header(path)) + "\n")
             log.flush()
-            proc = Popen(
-                ["ctest", "--output-on-failure", "--no-tests=error", "-C", "Release"],
-                cwd=self.build_dir,
-                env={**os.environ, "PATH": path},
-                stdout=PIPE,
-                stderr=STDOUT,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-            assert proc.stdout is not None
-            for line in proc.stdout:
+            ctest = [
+                *CTEST,
+                "--output-on-failure",
+                "--no-tests=error",
+                "-E",
+                self.exclude_regex(PATH_TRIMMED_TESTS),
+            ]
+            status = self.stream(ctest, self.build_dir, env, log)
+            for name, cmd in direct.items():
+                log.write(f"\n--- {name} (run directly from {cwd}): {' '.join(cmd)}\n")
+                rc = self.stream(cmd, cwd, env, log)
+                result = "Passed" if rc == 0 else f"Failed (exit {rc})"
+                line = f"--- {name}: {result}\n"
                 sys.stdout.write(line)
                 log.write(line)
-            status = proc.wait()
+                if rc != 0 and status == 0:
+                    status = rc
             summary = self.summary_line(status)
             log.write(f"\n{summary}\nfinished: {self.utc_now()}\n")
         print(summary)

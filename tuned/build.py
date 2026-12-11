@@ -33,6 +33,9 @@ from subprocess import run
 REPO = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO / "tuned" / "common-data"
 VENDOR_RECORD = REPO / "tuned" / "vendor.json"
+# /pathmap rewrites the checkout to this relative name in the binaries (and in __FILE__);
+# tuned/full_test.py runs the tests that locate data from __FILE__ where it resolves.
+PATHMAP_NAME = "llama.cpp"
 # The vendored tuned_common package (tuned/common-py), ahead of any installed copy.
 sys.path.insert(0, str(REPO / "tuned" / "common-py"))
 
@@ -210,7 +213,7 @@ class WindowsBuild:
         )
         env = dict(os.environ)
         env["CL"] = (
-            f"/experimental:deterministic /pathmap:{REPO}=llama.cpp "
+            f"/experimental:deterministic /pathmap:{REPO}={PATHMAP_NAME} "
             f"/pathmap:{self.build_dir}=build"
         )
         env["_LINK_"] = "/DEBUG:NONE"
