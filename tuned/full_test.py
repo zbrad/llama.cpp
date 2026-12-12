@@ -47,7 +47,7 @@ from tuned_common.device_spec import DeviceSpec  # noqa: E402
 from tuned_common.host_platform import HostPlatform  # noqa: E402
 from tuned_common.toolkit_spec import ToolkitSpec  # noqa: E402
 
-from build import PATHMAP_NAME  # noqa: E402
+from build import PATHMAP_NAME, WindowsBuild  # noqa: E402
 
 logger = logging.getLogger("tuned.full_test")
 
@@ -181,6 +181,7 @@ class WindowsFullTest:
         Raises:
             ValueError: a check fails, or there is no finished build.
         """
+        WindowsBuild.check_python(sys.version_info)
         self.device = DeviceSpec.load(DATA_DIR, variant)
         if self.device.host_os != "windows":
             raise ValueError(

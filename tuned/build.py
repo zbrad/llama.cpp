@@ -36,6 +36,9 @@ VENDOR_RECORD = REPO / "tuned" / "vendor.json"
 # /pathmap rewrites the checkout to this relative name in the binaries (and in __FILE__);
 # tuned/full_test.py runs the tests that locate data from __FILE__ where it resolves.
 PATHMAP_NAME = "llama.cpp"
+# The oldest interpreter the Windows build and test scripts run under; an older python3
+# earlier on PATH (C:\Python314, the Store copy) is refused instead of used silently.
+MIN_PYTHON = (3, 14, 10)
 # The vendored tuned_common package (tuned/common-py), ahead of any installed copy.
 sys.path.insert(0, str(REPO / "tuned" / "common-py"))
 
@@ -123,6 +126,21 @@ class WindowsBuild:
                 )
 
     @staticmethod
+    def check_python(version: tuple[int, ...]) -> None:
+        """Refuse an interpreter older than MIN_PYTHON.
+
+        Raises:
+            ValueError: <version> is older than MIN_PYTHON.
+        """
+        if tuple(version[:3]) < MIN_PYTHON:
+            have = ".".join(str(v) for v in version[:3])
+            want = ".".join(str(v) for v in MIN_PYTHON)
+            raise ValueError(
+                f"python {have} ({sys.executable}) is older than {want}; "
+                f"put a {want}+ python3 first on PATH"
+            )
+
+    @staticmethod
     def git(repo: Path, *args: str) -> str:
         """Run git in <repo> and return stripped stdout (raises on failure)."""
         return run(
@@ -170,6 +188,7 @@ class WindowsBuild:
         Raises:
             ValueError: a check fails.
         """
+        self.check_python(sys.version_info)
         self._repo = GitRepo(REPO)
         self._jobs = BuildJobs.default()
         self.device = DeviceSpec.load(DATA_DIR, variant)

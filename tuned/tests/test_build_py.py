@@ -56,3 +56,14 @@ def test_check_cache_accepts_same_nvcc(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     WindowsBuild.check_cache(tmp_path, Path("C:/cuda/bin/nvcc.exe"))
+
+
+def test_check_python_accepts_minimum_and_newer() -> None:
+    for version in ((3, 14, 10), (3, 14, 11, "final", 0), (3, 15, 0)):
+        WindowsBuild.check_python(version)
+
+
+def test_check_python_refuses_older() -> None:
+    for version in ((3, 14, 8), (3, 13, 11), (3, 14, 9, "final", 0)):
+        with pytest.raises(ValueError, match="older than 3.14.10"):
+            WindowsBuild.check_python(version)
