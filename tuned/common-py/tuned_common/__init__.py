@@ -8,5 +8,9 @@ ported and checked against it (tests/test_py_parity.py runs both through WSL).
 
 Shared building blocks: GitRepo runs every git call (keyword options, and log_record
 reads a commit into a dataclass of named GitFields, such as CommitInfo); DateLabel and
-BuildTarget are the validated values the label, tag and build-tree code passes around.
+BuildTarget are the validated values the label, tag and build-tree code passes around;
+GitHubRemote is the github.com owner/name a remote URL names; GhCli runs every gh call,
+and CliOptions spells keyword arguments as long options for both runners.
+ForkRepo joins them for a fork checkout: upstream's default branch, GitHub's parent
+check by repository ID, and the dotfiles quarantine tool.
 """

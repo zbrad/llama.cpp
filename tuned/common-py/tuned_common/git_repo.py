@@ -1,8 +1,8 @@
 """Git queries for one repository, shared by the tuned_common modules and tools.
 
 Every git call in the package goes through GitRepo, so the tools ported from bash
-(vendor, tuned_compliance, and upstream-sync when it is ported) reuse one runner instead of each
-growing its own subprocess wrapper.
+(vendor, tuned_compliance, migrate_fork_to_current, upstream_sync) reuse one runner
+instead of each growing its own subprocess wrapper.
 """
 
 import logging
@@ -10,15 +10,13 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 from subprocess import CompletedProcess, run
-from typing import Optional, TypeAlias, TypeVar
+from typing import Optional, TypeVar
 
+from tuned_common.cli_options import CliOption, CliOptions
 from tuned_common.commit_info import CommitInfo
 from tuned_common.git_fields import GitFields
 
 logger = logging.getLogger(__name__)
-
-# A keyword option's value: True -> --name, False -> left out, else --name=<value>.
-GitOption: TypeAlias = str | int | bool
 
 T = TypeVar("T")
 
@@ -30,28 +28,12 @@ class GitRepo:
         """Remember the repository path; nothing is run until a query is made."""
         self.path = Path(path)
 
-    @staticmethod
-    def options_to_args(options: Mapping[str, GitOption]) -> list[str]:
-        """Long options from keyword arguments, in the order given.
-
-        format="%cd" -> --format=%cd, list=True -> --list, a False value is left out,
-        and underscores become hyphens (max_count=1 -> --max-count=1).
-        """
-        args = []
-        for name, value in options.items():
-            flag = "--" + name.replace("_", "-")
-            if value is True:
-                args.append(flag)
-            elif value is not False:
-                args.append(f"{flag}={value}")
-        return args
-
     def output(
         self,
         command: str,
         *args: str,
         env: Optional[Mapping[str, str]] = None,
-        **options: GitOption,
+        **options: CliOption,
     ) -> Optional[str]:
         """Run git <command> <options> <args>; its stripped stdout, or None on failure.
 
@@ -59,9 +41,9 @@ class GitRepo:
             command: the git subcommand (log, tag, ls-remote, ...).
             *args: positional arguments after the options (revisions, remotes, paths).
             env: extra environment variables for this call only.
-            **options: long options, as options_to_args spells them.
+            **options: long options, as CliOptions.to_args spells them.
         """
-        argv = [command, *self.options_to_args(options), *args]
+        argv = [command, *CliOptions.to_args(options), *args]
         full_env = dict(os.environ, **env) if env else None
         result = run(
             ["git", "-C", str(self.path), *argv],
@@ -95,7 +77,7 @@ class GitRepo:
         rev: str,
         record_type: type[T],
         env: Optional[Mapping[str, str]] = None,
-        **options: GitOption,
+        **options: CliOption,
     ) -> Optional[T]:
         """One commit read into <record_type>, a dataclass of GitFields.field()s.
 
@@ -144,3 +126,34 @@ class GitRepo:
         }
         names.update(local_out.split())
         return names
+
+    def has_remote(self, name: str) -> bool:
+        """Whether a remote of this name is configured."""
+        return self.output("remote", "get-url", name) is not None
+
+    def is_fork(self) -> bool:
+        """A fork is a repo with an `upstream` remote (docs/UPSTREAM_SYNC.md)."""
+        return self.has_remote("upstream")
+
+    def current_branch(self) -> Optional[str]:
+        """The checked-out branch's short name, or None when HEAD is detached."""
+        return self.output("symbolic-ref", "HEAD", quiet=True, short=True) or None
+
+    def remote_default_branch(self, remote: str) -> Optional[str]:
+        """<remote>'s default branch: its local HEAD ref, else asked of the remote.
+
+        The local refs/remotes/<remote>/HEAD needs no network; a clone made with
+        `git remote add` lacks it, so the remote's own HEAD is read with ls-remote.
+        None when neither answers.
+        """
+        local = self.output(
+            "symbolic-ref", f"refs/remotes/{remote}/HEAD", quiet=True, short=True
+        )
+        if local:
+            return local.removeprefix(f"{remote}/")
+        listing = self.output("ls-remote", remote, "HEAD", symref=True) or ""
+        for line in listing.splitlines():
+            fields = line.split()
+            if len(fields) >= 2 and fields[0] == "ref:":
+                return fields[1].removeprefix("refs/heads/")
+        return None
