@@ -66,11 +66,21 @@ if command -v ccache >/dev/null; then
     LAUNCHER=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_CUDA_COMPILER_LAUNCHER=ccache)
 fi
 
+# No build host paths in the binaries: __FILE__ (GGML_ASSERT and GGML_ABORT messages) and the debug info name
+# sources as llama.cpp/<path>, not this checkout's absolute path. The build tree is mapped too when it lies
+# outside the checkout (LLAMA_TUNED_BUILD_DIR). CUDA units pass it to the host compiler, which also preprocesses
+# the device pass, so device-side __FILE__ is mapped as well; a device assert() would not be (glibc's uses
+# __builtin_FILE(), which nvcc's front end fills in), but Release defines NDEBUG, so there is none.
+PREFIX_MAP=("-ffile-prefix-map=${REPODIR}=llama.cpp")
+[[ "${BUILD_DIR}/" == "${REPODIR}/"* ]] || PREFIX_MAP+=("-ffile-prefix-map=${BUILD_DIR}=llama.cpp-build")
+FLAGS_ARGS=("-DCMAKE_C_FLAGS=${PREFIX_MAP[*]}" "-DCMAKE_CXX_FLAGS=${PREFIX_MAP[*]}"
+            "-DCMAKE_CUDA_FLAGS=${PREFIX_MAP[*]/#/-Xcompiler=}")
+
 echo "Building llama.cpp ${RELEASE_TAG} (commit ${LLAMA_TUNED_BUILD_COMMIT}): ${CUDA_TAG} (CUDA ${CUDA_VER}), sm_${GPU_TUNED_CUDA_ARCH}"
 echo "  Build dir : ${BUILD_DIR}"
 # CMake takes the bare arch (121) and upgrades it to 121a itself.
 cmake -S "${REPODIR}" -B "${BUILD_DIR}" "${LLAMA_TUNED_CMAKE_FLAGS[@]}" "${LAUNCHER[@]}" \
-    "-DLLAMA_TUNED_RELEASE=${RELEASE_TAG}" "${NCCL_ARGS[@]}" \
+    "-DLLAMA_TUNED_RELEASE=${RELEASE_TAG}" "${NCCL_ARGS[@]}" "${FLAGS_ARGS[@]}" \
     -DCMAKE_CUDA_COMPILER="${CUDA_HOME}/bin/nvcc" \
     -DCMAKE_CUDA_ARCHITECTURES="${GPU_TUNED_CUDA_ARCH//[a-z]/}"
 cmake --build "${BUILD_DIR}" --config Release -j"$(gpu_tuned_jobs)"
