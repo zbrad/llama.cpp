@@ -107,13 +107,13 @@ UI_BUILD="$(python3 "${REPODIR}/tuned/check_ui.py" "${BUILD_DIR}")" || exit 1
 gpu_tuned_audit_venv "${LLAMA_TUNED_BUILD_ROOT}/test-venv" "${LLAMA_TUNED_BUILD_ROOT}/venv-audit.log" \
     || { echo "ERROR: the test venv audit failed (see above and ${LLAMA_TUNED_BUILD_ROOT}/venv-audit.log)." >&2; exit 1; }
 
-# Release identity: the native tag v<upstream-version>-<date>.<seq>-<variant>-<cuda> that tuned/build.sh allocated and compiled into
+# Release identity: the native tag v<upstream-version>-<YYYYMMDDhhmm>-<variant>-<cuda> (or the older <date>.<seq>) that tuned/build.sh allocated and compiled into
 # the binary (`llama-server --version` prints it), read from the build tree and checked: it must be a valid
 # date-label tag for this variant and toolkit, and the packaged binary must print it. Not recomputed here.
 [[ -f "${BUILD_DIR}/release-label" ]] || { echo "ERROR: ${BUILD_DIR}/release-label not found; run tuned/build.sh ${GPU_TUNED_VARIANT} for ${CUDA_TAG}." >&2; exit 1; }
 RELEASE_TAG="$(head -1 "${BUILD_DIR}/release-label")"
 gpu_tuned_check_release_tag "${RELEASE_TAG}" || exit 1
-[[ "${RELEASE_TAG}" =~ ^v[0-9.]+[-.][0-9]{8}\.[0-9]+-${GPU_TUNED_VARIANT}-${CUDA_TAG}$ ]] || { echo "ERROR: the build's release ${RELEASE_TAG} is not for ${GPU_TUNED_VARIANT}-${CUDA_TAG}." >&2; exit 1; }
+[[ "${RELEASE_TAG}" =~ ^v[0-9.]+(-[0-9]{12}|[-.][0-9]{8}\.[0-9]+)-${GPU_TUNED_VARIANT}-${CUDA_TAG}$ ]] || { echo "ERROR: the build's release ${RELEASE_TAG} is not for ${GPU_TUNED_VARIANT}-${CUDA_TAG}." >&2; exit 1; }
 echo "  Release   : ${RELEASE_TAG}"
 DIST_DIR="${LLAMA_TUNED_DIST_DIR}"
 rm -rf "${DIST_DIR}"

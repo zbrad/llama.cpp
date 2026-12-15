@@ -155,18 +155,21 @@ status "Install dir:  $INSTALL_DIR ($DIR_WHY)"
 status "Variant:      $VARIANT ($VARIANT_WHY)"
 status "CUDA version: $CUDA_VERSION ($CUDA_TAG; $CUDA_WHY)"
 
-# newest_tag: reads tags on stdin, prints the newest. Three shapes exist:
-#   v<upstream-version>-<YYYYMMDD>.<seq>-<variant>-cu<N>  (current, from 2026-11-13; e.g. v1.0.0-20261114.0-gb10-cu134)
+# newest_tag: reads tags on stdin, prints the newest. Four shapes exist:
+#   v<upstream-version>-<YYYYMMDDhhmm>-<variant>-cu<N>    (current, the UTC stamp, from 2026-12-15; e.g. v1.1.1-202612152147-gb10-cu134)
+#   v<upstream-version>-<YYYYMMDD>.<seq>-<variant>-cu<N>  (2026-11-13 to 2026-12-15; e.g. v1.0.0-20261114.0-gb10-cu134)
 #   v0.<YYYYMMDD>.<seq>-<variant>-cu<N>                   (date label without a version; reads as version 0)
 #   v<build>-<variant>-cu<N>                              (older counter; below any date-label tag)
-# Date-label tags rank by upstream version (numeric per component), then date, then sequence.
+# Date-label tags rank by upstream version (numeric per component), then label: every stamp above every
+# <YYYYMMDD>.<seq> (as PEP 440 and tuned-common order them), then date or stamp, then sequence.
 newest_tag() {
     awk '{ t = $0; n = split(t, p, "-"); k = ""
-           if (t ~ /^v0\.[0-9]{8}\.[0-9]+-/) { split(substr(p[1], 2), d, "."); ver = "0"; dt = d[2]; sq = d[3] }
-           else if (t ~ /^v[0-9]+(\.[0-9]+)*-[0-9]{8}\.[0-9]+-/) { ver = substr(p[1], 2); split(p[2], d, "."); dt = d[1]; sq = d[2] }
+           if (t ~ /^v0\.[0-9]{8}\.[0-9]+-/) { split(substr(p[1], 2), d, "."); ver = "0"; fm = 0; dt = d[2]; sq = d[3] }
+           else if (t ~ /^v[0-9]+(\.[0-9]+)*-[0-9]{12}-/) { ver = substr(p[1], 2); fm = 1; dt = p[2]; sq = 0 }
+           else if (t ~ /^v[0-9]+(\.[0-9]+)*-[0-9]{8}\.[0-9]+-/) { ver = substr(p[1], 2); split(p[2], d, "."); fm = 0; dt = d[1]; sq = d[2] }
            else { print sprintf("0 %09d", substr(p[1], 2)) "\t" t; next }
            m = split(ver, vp, "."); for (i = 1; i <= 4; i++) k = k sprintf("%09d", (i <= m ? vp[i] : 0))
-           print "1 " k " " dt " " sprintf("%09d", sq) "\t" t }' | sort | tail -1 | cut -f2
+           print "1 " k " " fm " " dt " " sprintf("%09d", sq) "\t" t }' | sort | tail -1 | cut -f2
 }
 
 # --- Resolve release tag: exact CUDA match preferred, else newest release
@@ -180,7 +183,7 @@ if [ -n "$LOCAL_TARBALL" ]; then
     # An unpublished release under test: the tag comes from the tarball's own name.
     base="$(basename "$LOCAL_TARBALL")"
     TAG="v${base#llama-cpp-}"; TAG="${TAG%.tar.gz}"
-    [[ "$TAG" =~ ^v([0-9]+(\.[0-9]+)*-|0\.)[0-9]{8}\.[0-9]+-${VARIANT}-cu[0-9]+$ ]] || die "$base is not a llama-cpp-<version>-<date>.<seq>-${VARIANT}-cu<N>.tar.gz package"
+    [[ "$TAG" =~ ^v([0-9]+(\.[0-9]+)*-[0-9]{12}|([0-9]+(\.[0-9]+)*-|0\.)[0-9]{8}\.[0-9]+)-${VARIANT}-cu[0-9]+$ ]] || die "$base is not a llama-cpp-<version>-<YYYYMMDDhhmm>-${VARIANT}-cu<N>.tar.gz (or older <version>-<date>.<seq>) package"
     RELEASE_WHY=("local package under test (LLAMA_CPP_LOCAL_TARBALL)")
 elif [ -z "$EXACT_TAG" ]; then
     # "<tag> <rel|pre>" per release: GitHub lists "tag_name" before "prerelease" in each release object.
@@ -190,7 +193,7 @@ elif [ -z "$EXACT_TAG" ]; then
             | grep -o -E '"(tag_name|prerelease)": *("[^"]*"|true|false)' \
             | awk '/"tag_name":/ { t = $0; sub(/.*"tag_name": *"/, "", t); sub(/".*/, "", t) }
                    /"prerelease":/ { if (t != "") print t, ($0 ~ /true/ ? "pre" : "rel"); t = "" }' \
-            | grep -E "^(v[0-9]+|v0\.[0-9]{8}\.[0-9]+|v[0-9]+(\.[0-9]+)*-[0-9]{8}\.[0-9]+)-${VARIANT}-cu[0-9]+ " || true
+            | grep -E "^(v[0-9]+|v0\.[0-9]{8}\.[0-9]+|v[0-9]+(\.[0-9]+)*-[0-9]{12}|v[0-9]+(\.[0-9]+)*-[0-9]{8}\.[0-9]+)-${VARIANT}-cu[0-9]+ " || true
     )"
     [ -n "$releases" ] || die "no releases found on $REPO matching variant '$VARIANT'"
     stable="$(echo "$releases" | awk '$2 == "rel" { print $1 }')"

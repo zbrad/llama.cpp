@@ -138,3 +138,23 @@ def test_release_choice_explains_variant_cuda_dir_and_ref(tmp_path: Path) -> Non
     assert "CUDA version: 13.5 (cu135; from LLAMA_CPP_CUDA_VERSION)" in err
     assert "(from --dir)" in err
     assert "Helper files: from v1.1.1-20261204.0-gb10-cu135 (the release's own tag; set REPO_REF to override)" in err
+
+
+def test_release_choice_stamp_outranks_older_labels(tmp_path: Path) -> None:
+    """A UTC stamp tag (2026-12-15) ranks above every <date>.<seq> tag, even a later day's."""
+    releases = [
+        ("v1.1.1-20261216.3-gb10-cu135", False),
+        ("v1.1.1-202612150004-gb10-cu135", False),
+        ("v1.1.1-20261215.1-gb10-cu135", False),
+    ]
+    err = install_run(tmp_path, releases).run()
+    assert ">>> Release: v1.1.1-202612150004-gb10-cu135\n" in err
+
+
+def test_release_choice_later_stamp_wins(tmp_path: Path) -> None:
+    releases = [
+        ("v1.1.1-202612152359-gb10-cu135", False),
+        ("v1.1.1-202612160001-gb10-cu135", False),
+    ]
+    err = install_run(tmp_path, releases).run()
+    assert ">>> Release: v1.1.1-202612160001-gb10-cu135\n" in err
