@@ -3,14 +3,15 @@
 # when (and only when) the rebuilt binaries are provably the same code.
 #
 # Why it exists: the release label is compiled into the binary (common/build-info.cpp.in, shown by
-# `llama-server --version`) at build time, but nothing reserves a label until it is published. If the label a
-# build carries has been taken since (another build was released first), the build needs a new one. That changes
+# `llama-server --version`) at build time, but nothing reserves a label until it is published. The label is the UTC
+# clock (<YYYYMMDDhhmm>), so it is taken only if another build of this toolkit was published with the same minute;
+# then the release gates refuse it and the build needs a new one. That changes
 # one 64-byte buffer and nothing else, so the full suite need not run again — provided this script can show it.
 #
 # What it does, in order:
 #   1. checks the build is the tested one: a passing full_test.sh log newer than the build, run at HEAD;
 #   2. snapshots every ELF file in <build>/bin section by section (sha256), with the label buffer masked;
-#   3. rebuilds with tuned/build.sh, which allocates the next free label and compiles it in;
+#   3. rebuilds with tuned/build.sh, passing the new label (GPU_TUNED_LABEL), which it compiles in;
 #   4. snapshots again and compares (tuned/elf_section_diff.py): only the label bytes and derived sections (the
 #      build id) may differ; any moved symbol, resized or changed section is a refusal;
 #   5. writes <build>/relabel.json, which tuned/release.sh accepts in place of a log newer than the build.
@@ -44,10 +45,12 @@ TESTED_COMMIT="$(sed -n 's/^commit: *\([0-9a-f]*\).*/\1/p' "${TEST_LOG}" | head 
 [[ "${TESTED_COMMIT}" == "${LLAMA_TUNED_BUILD_COMMIT}" ]] || die "the tests ran at ${TESTED_COMMIT}, HEAD is ${LLAMA_TUNED_BUILD_COMMIT}: relabelling is for the same commit only."
 [[ -z "$(git -C "${REPODIR}" status --porcelain --untracked-files=no)" ]] || die "the working tree is not clean; a relabel is for a committed build."
 
-# the next free label must differ from the one the build carries
+# a new label (the UTC clock now) for the rebuild; build.sh is handed it rather than allocating its own
 NEW_LABEL="$(gpu_tuned_allocate_date_label "${REPODIR}")" || exit 1
 NEW_TAG="$(gpu_tuned_native_tag "${GPU_TUNED_VARIANT}" "${CUDA_TAG}" "${NEW_LABEL}" "$(llama_tuned_upstream_version)")" || exit 1
-[[ "${NEW_TAG}" != "${OLD_TAG}" ]] || die "${OLD_TAG} is still free; nothing to relabel."
+taken="$(git -C "${REPODIR}" ls-remote --tags origin "refs/tags/${OLD_TAG}")" || die "cannot read origin's tags to see whether ${OLD_TAG} is taken."
+[[ -n "${taken}" ]] || die "${OLD_TAG} is not on origin; nothing to relabel."
+[[ "${NEW_TAG}" != "${OLD_TAG}" ]] || die "the clock gave ${OLD_TAG} again; wait a minute and rerun."
 echo "Relabel ${OLD_TAG} -> ${NEW_TAG} (tested at ${TESTED_COMMIT})"
 
 # 2. snapshot the tested build
@@ -56,8 +59,8 @@ trap 'rm -rf "${WORK}"' EXIT
 python3 "${DIFF_TOOL}" snapshot "${BIN_DIR}" "${WORK}/before.json"
 TEST_LOG_SHA="$(sha256sum "${TEST_LOG}" | awk '{print $1}')"
 
-# 3. rebuild (build.sh allocates NEW_TAG itself: the allocator is deterministic until something is published)
-bash "${REPODIR}/tuned/build.sh" "${GPU_TUNED_VARIANT}"
+# 3. rebuild with that label: the allocator is the clock, so build.sh must not pick its own
+GPU_TUNED_LABEL="${NEW_LABEL}" bash "${REPODIR}/tuned/build.sh" "${GPU_TUNED_VARIANT}"
 [[ "$(head -1 "${BUILD_DIR}/release-label")" == "${NEW_TAG}" ]] || die "build.sh recorded $(head -1 "${BUILD_DIR}/release-label"), expected ${NEW_TAG}."
 
 # 4. snapshot again and compare

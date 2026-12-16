@@ -39,10 +39,10 @@ only release notes changed since the package's commit; notes not a DRAFT.
 
 ## Identity
 
-One identity per release: the date label `package.sh` allocates (UTC date of HEAD's commit plus a sequence for that
-date, always written), as the tag `v<upstream-version>-<YYYYMMDD>.<seq>-<variant>-<cuda>`, e.g. `v1.0.0-20261114.0-gb10-cu134`, where the
-version comes from `CMakeLists.txt` (`LLAMA_VERSION_*`; releases before 2026-11-14 used `v0.<YYYYMMDD>.<seq>-...`). The tarball
-is `llama-cpp-<upstream-version>-<YYYYMMDD>.<seq>-<variant>-<cuda>.tar.gz`. `gh` creates the tag on the `tuned-builds` head, and
+One identity per release: the label `build.sh` allocates (the UTC clock, one 12-digit `<YYYYMMDDhhmm>`), as the tag
+`v<upstream-version>-<YYYYMMDDhhmm>-<variant>-<cuda>`, e.g. `v1.1.1-202612152045-gb10-cu134`, where the
+version comes from `CMakeLists.txt` (`LLAMA_VERSION_*`; releases before 2026-12-15 carry `<YYYYMMDD>.<seq>`, and before
+2026-11-14 `v0.<YYYYMMDD>.<seq>-...`). The tarball is `llama-cpp-<upstream-version>-<label>-<variant>-<cuda>.tar.gz`. `gh` creates the tag on the `tuned-builds` head, and
 `install.sh` fetches `llmsrv.sh` and `models/aliases.json` from it, so there is no separate source tag and no pin to
 bump. The build number `llama-server --version` also prints is not the release identity.
 

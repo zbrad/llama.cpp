@@ -42,9 +42,9 @@ fi
 
 # The release label is allocated here, at the first stage that bakes it into the binary (it is compiled into
 # build-info.cpp, so `llama-server --version` prints it), and recorded beside the build. package.sh and
-# release.sh read it and never recompute it. It is the UTC date of HEAD's commit plus the lowest sequence not
-# yet taken by a published tag; nothing reserves it until publish, so two builds on one date can carry the same
-# label (the stamp's full commit tells them apart). GPU_TUNED_LABEL_SEQ=<n> chooses the sequence offline.
+# release.sh read it and never recompute it. It is the UTC clock now, one 12-digit <YYYYMMDDhhmm>, so every
+# build carries a new label; the release gates refuse a tag already on origin. GPU_TUNED_LABEL=<YYYYMMDDhhmm>
+# gives the label instead (relabel.sh uses it to rebuild with the label it chose).
 LABEL="$(gpu_tuned_allocate_date_label "${REPODIR}")" || exit 1
 UPSTREAM_VERSION="$(llama_tuned_upstream_version)" || exit 1
 RELEASE_TAG="$(gpu_tuned_native_tag "${GPU_TUNED_VARIANT}" "${CUDA_TAG}" "${LABEL}" "${UPSTREAM_VERSION}")" || exit 1

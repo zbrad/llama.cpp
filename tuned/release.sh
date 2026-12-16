@@ -11,8 +11,8 @@
 # package-info and .sha256, made after the tests, a passing smoke test (install.sh run on that tarball) newer than
 # it, only release notes changed since the package's commit, notes committed and not a DRAFT.
 #
-# One identity per release: the date label package.sh allocated (UTC date of HEAD's commit plus a sequence
-# for that date), as the native tag v<upstream-version>-<date>.<seq>-<variant>-<cuda>, recorded in package-info.txt, so a
+# One identity per release: the label build.sh allocated (the UTC clock, <YYYYMMDDhhmm>), as the native tag
+# v<upstream-version>-<label>-<variant>-<cuda>, recorded in package-info.txt, so a
 # notes-only commit after packaging does not change it. gh creates that tag on the tuned-builds head (at
 # publish), and install.sh fetches llmsrv.sh and models/aliases.json from it: there is no separate source tag
 # and no pin to bump. The build number is only what llama-server --version reports. The CUDA toolkit is chosen as in
