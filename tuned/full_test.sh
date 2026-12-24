@@ -50,6 +50,28 @@ python3 -m pip install --quiet --disable-pip-version-check --no-deps -e "${REPOD
     || { echo "ERROR: could not install gguf-py into ${TEST_VENV}." >&2; exit 1; }
 gpu_tuned_check_venv_resolution || exit 1
 
+# build.sh maps ${REPODIR} to "llama.cpp" in __FILE__ (-ffile-prefix-map), and these tests find their data files from
+# __FILE__ (llama.cpp/tests/../models/templates/..., ../scripts/...). They resolve only from the checkout's parent, so
+# ctest skips them and they run directly from there, as tuned/full_test.py does on Windows.
+PATH_TRIMMED_TESTS=(test-jinja test-jinja-py test-mtmd-impl)
+[[ "$(basename "${REPODIR}")" == "llama.cpp" ]] \
+    || { echo "ERROR: ${REPODIR} is not named llama.cpp: the binaries' trimmed paths (llama.cpp/tests) cannot resolve to its tests/." >&2; exit 1; }
+TRIMMED_CWD="$(dirname "${REPODIR}")"
+TRIMMED_RE="^($(IFS='|'; echo "${PATH_TRIMMED_TESTS[*]}"))\$"
+TRIMMED_JSON="$(cd "${BUILD_DIR}" && ctest --show-only=json-v1 -C Release -R "${TRIMMED_RE}")" \
+    || { echo "ERROR: ctest --show-only failed." >&2; exit 1; }
+mapfile -t TRIMMED_CMDS < <(python3 -I -c '
+import json, shlex, sys
+want = sys.argv[1:]
+tests = {t["name"]: t["command"] for t in json.load(sys.stdin)["tests"]}
+missing = [n for n in want if n not in tests]
+if missing:
+    sys.exit("missing ctest tests: " + " ".join(missing))
+for n in want:
+    print(n + "\t" + shlex.join(tests[n]))
+' "${PATH_TRIMMED_TESTS[@]}" <<< "${TRIMMED_JSON}") || { echo "ERROR: could not list ${PATH_TRIMMED_TESTS[*]}." >&2; exit 1; }
+[[ "${#TRIMMED_CMDS[@]}" -eq "${#PATH_TRIMMED_TESTS[@]}" ]] || { echo "ERROR: could not list ${PATH_TRIMMED_TESTS[*]}." >&2; exit 1; }
+
 {
     echo "llama.cpp full test suite -- variant=${GPU_TUNED_VARIANT} cuda=${CUDA_VER} (${CUDA_TAG})"
     echo "started: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -57,15 +79,25 @@ gpu_tuned_check_venv_resolution || exit 1
     echo "release: $(cat "${BUILD_DIR}/release-label" 2>/dev/null || echo unknown)"
     echo "build:   ${BUILD_DIR}"
     echo "gates: toolkit libs resolve under ${CUDA_HOME}"
-    echo "tests:   ctest, all labels (main, model, python)"
+    echo "tests:   ctest, all labels (main, model, python); ${PATH_TRIMMED_TESTS[*]} run directly from ${TRIMMED_CWD} (trimmed __FILE__)"
     echo "python:  $(python3 --version 2>&1) in ${TEST_VENV}; torch $(python3 -c 'import torch; print(torch.__version__)' 2>/dev/null || echo missing)"
     echo ""
 } > "${RESULTS_FILE}"
 
 # pipefail: the exit status below must be ctest's, not tee's.
 set -o pipefail
-(cd "${BUILD_DIR}" && ctest --output-on-failure --no-tests=error -C Release 2>&1) | tee -a "${RESULTS_FILE}"
+(cd "${BUILD_DIR}" && ctest --output-on-failure --no-tests=error -C Release -E "${TRIMMED_RE}" 2>&1) | tee -a "${RESULTS_FILE}"
 STATUS=$?
+for entry in "${TRIMMED_CMDS[@]}"; do
+    name="${entry%%$'\t'*}"
+    cmd="${entry#*$'\t'}"
+    echo "" | tee -a "${RESULTS_FILE}"
+    echo "--- ${name} (run directly from ${TRIMMED_CWD}): ${cmd}" | tee -a "${RESULTS_FILE}"
+    (cd "${TRIMMED_CWD}" && eval "${cmd}" 2>&1) | tee -a "${RESULTS_FILE}"
+    rc=$?
+    echo "--- ${name}: $([ "${rc}" -eq 0 ] && echo Passed || echo "FAILED (exit ${rc})")" | tee -a "${RESULTS_FILE}"
+    [ "${STATUS}" -eq 0 ] && [ "${rc}" -ne 0 ] && STATUS="${rc}"
+done
 
 echo "" >> "${RESULTS_FILE}"
 if [ "${STATUS}" -eq 0 ]; then
