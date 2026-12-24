@@ -1050,7 +1050,9 @@ gpu_tuned_publish_release() {
 
 # gpu_tuned_release_gates key=value ... -- the gates every native release.sh repeated. Run it from the repo root.
 # Keys: tag variant cuda info (package-info.txt) built (the build-tree library the tests linked; optional)
-# test_log test_pass (ERE that must match the test log) tarball smoke_log notes packaged (the packaged commit).
+# test_log test_pass (ERE that must match the test log) tarball smoke_log notes packaged (the packaged commit);
+# optional, for repos whose stage scripts are named by stage (2026-12-20): test_script (default full_test.sh),
+# smoke_script (default smoke_test.sh) and smoke_pass (the literal pass phrase, default "Smoke test summary: passed").
 # Prints "  ok:" / "  FAIL:" lines; rc 1 if any failed. A repo adds its own gates around the call with the same format.
 # Python since 2026-12-12: tuned_common.shell_commands (release-gates, on ReleaseGates); the text above is its specification.
 gpu_tuned_release_gates() {
@@ -1126,6 +1128,18 @@ gpu_tuned_audit_pinned() {
 # Python since 2026-12-12: tuned_common.shell_commands (audit-stray, on VenvCheck); the text above is its specification.
 gpu_tuned_audit_stray() {
     _gpu_tuned_py audit-stray "$1" "${@:2}"
+}
+
+# gpu_tuned_check_zbrad_builds <venv-dir> <variant> [<pin-file>...] -- fails (rc 1) when
+# the venv holds a build of a zbrad-published package that is not zbrad's (H15, user
+# 2026-12-19: "if we have a zbrad/* package, there should not be a different version
+# installed in a venv we are using for testing or build"). zbrad's build is told by its
+# local version label (+<variant>.cu..., +shared.cu..., +ipc...); a package pinned to a
+# zbrad release URL in a <pin-file> must also be installed at exactly that version.
+# Unlike gpu_tuned_audit_pinned (a warning, for the packages a repo names), this covers
+# every package zbrad publishes: the table is in tuned_common/zbrad_venv_check.py.
+gpu_tuned_check_zbrad_builds() {
+    _gpu_tuned_py check-zbrad-builds "$1" "$2" "${@:3}"
 }
 
 # gpu_tuned_valid_variant <variant> -- succeeds for a well-formed variant name:
@@ -1307,12 +1321,13 @@ gpu_tuned_date_label() {
 
 # gpu_tuned_native_tag_version <tag> -- the upstream version a native release tag names:
 # "1.0.0" for v1.0.0-<date>.<seq>-<variant>-cu<cuda>, "0" for the older v0.<date>.<seq>-... form (which named no
-# upstream version). Prints nothing (exit 0) for anything else.
+# upstream version). Prints nothing (exit 0) for anything else. Reads the first field of
+# gpu_tuned_native_tag_fields, so every dated form it knows works here too, the UTC stamp form
+# v1.2.0-202612241358-gb10-cu135 included (until 2026-12-24 that form printed nothing).
 gpu_tuned_native_tag_version() {
-    local t="${1:-}"
-    [[ -n "$(gpu_tuned_date_label "${t}")" ]] || return 0
-    if [[ "${t}" =~ ^v0\.[1-9][0-9]{7}\. ]]; then printf '0\n'; return 0; fi
-    if [[ "${t}" =~ ^v([0-9.]+)-[1-9][0-9]{7}\. ]]; then printf '%s\n' "${BASH_REMATCH[1]}"; fi
+    local fields
+    fields="$(gpu_tuned_native_tag_fields "${1:-}")" || return 0
+    [[ -n "${fields}" ]] && printf '%s\n' "${fields%% *}"
     return 0
 }
 

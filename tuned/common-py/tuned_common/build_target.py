@@ -4,14 +4,14 @@ Port of tuned-common.sh: gpu_tuned_valid_variant and the cu<NNN> check its calle
 as a value type validated once, so release tags and build trees take one argument.
 """
 
-import logging
-import re
+from logging import getLogger
+from re import compile as re_compile
 from dataclasses import dataclass
 
-logger = logging.getLogger(__name__)
+logger = getLogger(__name__)
 
-_VARIANT_RE = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
-_CUDA_TAG_RE = re.compile(r"^cu[0-9]+$")
+_VARIANT_RE = re_compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
+_CUDA_TAG_RE = re_compile(r"^cu[0-9]+$")
 
 
 @dataclass(frozen=True)

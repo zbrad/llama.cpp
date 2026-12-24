@@ -5,8 +5,8 @@ Every git call in the package goes through GitRepo, so the tools ported from bas
 instead of each growing its own subprocess wrapper.
 """
 
-import logging
-import os
+from logging import getLogger
+from os import environ
 from collections.abc import Mapping
 from pathlib import Path
 from subprocess import CompletedProcess, run
@@ -15,7 +15,7 @@ from typing import Optional, TypeVar
 from tuned_common.cli_options import CliOption, CliOptions
 from tuned_common.git_fields import GitFields
 
-logger = logging.getLogger(__name__)
+logger = getLogger(__name__)
 
 T = TypeVar("T")
 
@@ -43,7 +43,7 @@ class GitRepo:
             **options: long options, as CliOptions.to_args spells them.
         """
         argv = [command, *CliOptions.to_args(options), *args]
-        full_env = dict(os.environ, **env) if env else None
+        full_env = dict(environ, **env) if env else None
         result = run(
             ["git", "-C", str(self.path), *argv],
             capture_output=True,

@@ -84,6 +84,8 @@ Commands (the bash function each serves):
                                              gpu_tuned_check_venv_resolution
     check-venv-setuptools <venv-dir> <minimum>
                                              gpu_tuned_check_venv_setuptools
+    check-zbrad-builds <venv-dir> <variant> [<pin-file>...]
+                                             gpu_tuned_check_zbrad_builds
     native-tag-fields <tag>                  gpu_tuned_native_tag_fields
     newest-release-tag <variant> <cuNNN>     (tags on stdin)
                                              gpu_tuned_newest_release_tag
@@ -167,6 +169,7 @@ from tuned_common.sha256_sidecar import Sha256Sidecar
 from tuned_common.toolkit_spec import ToolkitSpec
 from tuned_common.wheel_label import WheelLabel
 from tuned_common.venv_check import ERR, OUT, Lines, VenvCheck
+from tuned_common.zbrad_venv_check import ZbradVenvCheck
 
 logger = getLogger(__name__)
 
@@ -361,6 +364,12 @@ class ShellCommands:
                 2,
                 2,
                 self.check_venv_setuptools,
+            ),
+            "check-zbrad-builds": (
+                "gpu_tuned_check_zbrad_builds",
+                2,
+                _ANY,
+                self.check_zbrad_builds,
             ),
             "native-tag-fields": (
                 "gpu_tuned_native_tag_fields",
@@ -917,6 +926,13 @@ class ShellCommands:
     def check_venv_setuptools(self, args: list[str]) -> None:
         """<venv-dir> <minimum>: the venv's setuptools is at least the minimum (H10)."""
         rc, lines = VenvCheck.setuptools_minimum(args[0], args[1])
+        self._say(lines)
+        if rc:
+            raise _Refused("", rc=rc)
+
+    def check_zbrad_builds(self, args: list[str]) -> None:
+        """<venv-dir> <variant> [<pin-file>...]: zbrad's builds only (H15)."""
+        rc, lines = ZbradVenvCheck.check(args[0], args[1], args[2:])
         self._say(lines)
         if rc:
             raise _Refused("", rc=rc)

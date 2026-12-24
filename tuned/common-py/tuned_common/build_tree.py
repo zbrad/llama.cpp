@@ -3,16 +3,16 @@
 Port of gpu_tuned_cuda_subdir, gpu_tuned_out_dir and gpu_tuned_claim_toolkit_tree.
 """
 
-import logging
-import re
+from logging import getLogger
+from re import compile as re_compile
 from pathlib import Path
 from typing import Literal, TypeAlias
 
 from tuned_common.build_target import BuildTarget
 
-logger = logging.getLogger(__name__)
+logger = getLogger(__name__)
 
-_CUDA_TAG_RE = re.compile(r"^cu[0-9]{3,4}$")
+_CUDA_TAG_RE = re_compile(r"^cu[0-9]{3,4}$")
 OutKind: TypeAlias = Literal["build", "dist", "releases"]
 _KINDS = {"build": "cmake", "dist": "dist", "releases": "releases"}
 

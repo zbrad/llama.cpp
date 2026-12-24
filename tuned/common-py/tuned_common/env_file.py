@@ -6,13 +6,13 @@ library reads the toolkit files through it too (gpu_tuned_load_toolkit); consume
 env.sh still source their devices/<variant>.conf.
 """
 
-import logging
-import re
+from logging import getLogger
+from re import compile as re_compile
 from pathlib import Path
 
-logger = logging.getLogger(__name__)
+logger = getLogger(__name__)
 
-_LINE_RE = re.compile(r'^([A-Z][A-Z0-9_]*)=(?:"([^"$`\\]*)"|([A-Za-z0-9_./:+-]*))$')
+_LINE_RE = re_compile(r'^([A-Z][A-Z0-9_]*)=(?:"([^"$`\\]*)"|([A-Za-z0-9_./:+-]*))$')
 
 
 class EnvFile:

@@ -6,15 +6,15 @@ upstream_sync. Tests subclass it and override _run, so no test
 needs gh or the network.
 """
 
-import json
-import logging
+from json import dumps
+from logging import getLogger
 from collections.abc import Mapping
 from subprocess import CompletedProcess, run
 from typing import Optional
 
 from tuned_common.cli_options import CliOption, CliOptions
 
-logger = logging.getLogger(__name__)
+logger = getLogger(__name__)
 
 JsonPayload = Mapping[str, object]
 
@@ -53,7 +53,7 @@ class GhCli:
         argv += CliOptions.to_args(options)
         if payload is None:
             return self._checked(argv)
-        return self._checked([*argv, "--input", "-"], json.dumps(payload))
+        return self._checked([*argv, "--input", "-"], dumps(payload))
 
     def reply(self, *args: str, **options: CliOption) -> tuple[int, str]:
         """Run gh <args> <options>; its exit code and stdout + stderr, stripped.

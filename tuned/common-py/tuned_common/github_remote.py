@@ -5,18 +5,18 @@ Port of tuned-common.sh: gpu_tuned_public_repo_url and the
 upstream_sync.py and migrate_fork_to_current.py name repos to gh this way.
 """
 
-import re
+from re import compile as re_compile
 from dataclasses import dataclass
 from typing import Optional
 
 # The same four rewrites, in the same order, as gpu_tuned_public_repo_url's sed.
 _REWRITES = (
-    (re.compile(r"\.git$"), ""),
-    (re.compile(r"^ssh://[^@/]*@([^/:]+)(:[0-9]+)?/"), r"https://\1/"),
-    (re.compile(r"^[^@/:]+@([^:/]+):"), r"https://\1/"),
-    (re.compile(r"^(https?://)[^/@]*@"), r"\1"),
+    (re_compile(r"\.git$"), ""),
+    (re_compile(r"^ssh://[^@/]*@([^/:]+)(:[0-9]+)?/"), r"https://\1/"),
+    (re_compile(r"^[^@/:]+@([^:/]+):"), r"https://\1/"),
+    (re_compile(r"^(https?://)[^/@]*@"), r"\1"),
 )
-_GITHUB_RE = re.compile(r"^https://github\.com/([^/]+)/([^/]+)$")
+_GITHUB_RE = re_compile(r"^https://github\.com/([^/]+)/([^/]+)$")
 
 
 @dataclass(frozen=True)

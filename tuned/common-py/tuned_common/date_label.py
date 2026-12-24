@@ -11,18 +11,18 @@ as it does under PEP 440 (its first local segment is 12 digits against 8); stamp
 only from the cutover on, so that is also their real order.
 """
 
-import logging
-import re
+from logging import getLogger
+from re import compile as re_compile
 from dataclasses import dataclass
 from datetime import date
 from functools import total_ordering
 
-logger = logging.getLogger(__name__)
+logger = getLogger(__name__)
 
-_DATE_RE = re.compile(r"^[1-9][0-9]{7}$")
-_SEQ_RE = re.compile(r"^(?:0|[1-9][0-9]*)$")
-_STAMP_RE = re.compile(r"^[1-9][0-9]{11}$")
-_TIME_RE = re.compile(r"^([01][0-9]|2[0-3])[0-5][0-9]$")
+_DATE_RE = re_compile(r"^[1-9][0-9]{7}$")
+_SEQ_RE = re_compile(r"^(?:0|[1-9][0-9]*)$")
+_STAMP_RE = re_compile(r"^[1-9][0-9]{11}$")
+_TIME_RE = re_compile(r"^([01][0-9]|2[0-3])[0-5][0-9]$")
 
 
 @total_ordering

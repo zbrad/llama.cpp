@@ -12,11 +12,11 @@ any text) and GitFields.parse(CommitInfo, output) builds the instance. Callers r
 attributes instead of positional format codes and split output.
 """
 
-import logging
+from logging import getLogger
 from dataclasses import Field, field, fields, is_dataclass
 from typing import Any, TypeVar
 
-logger = logging.getLogger(__name__)
+logger = getLogger(__name__)
 
 _META_KEY = "git_format"
 _SEPARATOR = "%x00"

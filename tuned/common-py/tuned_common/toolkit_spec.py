@@ -8,10 +8,10 @@ defaulted or guessed; the interactive prompt of the bash loader is not ported. S
 gpu_tuned_verify_toolkit checks nvcc and NCCL through verify_install() (verify-toolkit).
 """
 
-import logging
-import os
-import re
-import shutil
+from logging import getLogger
+from os import environ, name as os_name
+from re import compile as re_compile
+from shutil import which as shutil_which
 from dataclasses import dataclass
 from pathlib import Path
 from subprocess import run
@@ -24,7 +24,7 @@ from shutil import which
 from tuned_common.env_file import EnvFile
 from tuned_common.loader_check import LoaderCheck
 
-logger = logging.getLogger(__name__)
+logger = getLogger(__name__)
 
 _REQUIRED = (
     "TOOLKIT_ID",
@@ -32,7 +32,7 @@ _REQUIRED = (
     "TOOLKIT_CUDA_HOME",
     "TOOLKIT_NVCC_RELEASE",
 )
-_RELEASE_RE = re.compile(r"release ([0-9]+\.[0-9]+), V([0-9.]+)")
+_RELEASE_RE = re_compile(r"release ([0-9]+\.[0-9]+), V([0-9.]+)")
 
 
 @dataclass(frozen=True)
@@ -48,7 +48,7 @@ class ToolkitSpec:
     @property
     def nvcc(self) -> Path:
         """The toolkit's own nvcc (nvcc.exe on Windows)."""
-        name = "nvcc.exe" if os.name == "nt" else "nvcc"
+        name = "nvcc.exe" if os_name == "nt" else "nvcc"
         return self.cuda_home / "bin" / name
 
     @classmethod
@@ -67,7 +67,7 @@ class ToolkitSpec:
             ValueError: no toolkit named, unknown id, a tag/version conflict, a
                 malformed file, or a CUDA_HOME that differs from the toolkit's.
         """
-        env = os.environ if env is None else env
+        env = environ if env is None else env
         tag, ver = env.get("CUDA_TAG", ""), env.get("CUDA_VER", "")
         if not tag and ver:
             tag = "cu" + ver.replace(".", "")
@@ -217,7 +217,7 @@ class ToolkitSpec:
         Raises:
             ValueError: no nvcc on <path>, or the first one is another toolkit's.
         """
-        first = shutil.which("nvcc", path=path)
+        first = shutil_which("nvcc", path=path)
         if first is None:
             raise ValueError(
                 f"no nvcc on PATH; expected {self.cuda_home / 'bin'} first"

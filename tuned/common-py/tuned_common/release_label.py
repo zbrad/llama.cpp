@@ -7,9 +7,9 @@ tag listing is GitRepo's. The allocator is the UTC clock (2026-12-15).
 The bash comments there are the specification; tests/test_py_parity.py compares the two.
 """
 
-import logging
-import os
-import re
+from logging import getLogger
+from os import environ
+from re import compile as re_compile
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Optional
@@ -18,22 +18,22 @@ from tuned_common.build_target import BuildTarget
 from tuned_common.date_label import DateLabel
 from tuned_common.git_repo import GitRepo
 
-logger = logging.getLogger(__name__)
+logger = getLogger(__name__)
 
 _VARIANT = r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
 _INT = r"(?:0|[1-9][0-9]*)"
-_SEQ_RE = re.compile(rf"^{_INT}$")
-_VERSION_RE = re.compile(rf"^{_INT}(?:\.{_INT}){{0,3}}$")
+_SEQ_RE = re_compile(rf"^{_INT}$")
+_VERSION_RE = re_compile(rf"^{_INT}(?:\.{_INT}){{0,3}}$")
 # The forms gpu_tuned_date_label reads, in the order it tries them: the stamp
 # <YYYYMMDDhhmm> (2026-12-15) in a wheel version and a tag, then the older <day>.<seq>.
 _STAMP = r"[1-9][0-9]{11}"
-_WHEEL_STAMP_RE = re.compile(rf"\.cu[0-9]+\.({_STAMP})$")
-_TAG_STAMP_RE = re.compile(
+_WHEEL_STAMP_RE = re_compile(rf"\.cu[0-9]+\.({_STAMP})$")
+_TAG_STAMP_RE = re_compile(
     rf"^v{_INT}(?:\.{_INT}){{0,3}}-({_STAMP})-{_VARIANT}-cu[0-9]+$"
 )
-_WHEEL_RE = re.compile(rf"\.cu[0-9]+\.([1-9][0-9]{{7}})(?:\.({_INT}))?$")
-_TAG_V0_RE = re.compile(rf"^v0\.([1-9][0-9]{{7}})\.({_INT})-{_VARIANT}-cu[0-9]+$")
-_TAG_VERSION_RE = re.compile(
+_WHEEL_RE = re_compile(rf"\.cu[0-9]+\.([1-9][0-9]{{7}})(?:\.({_INT}))?$")
+_TAG_V0_RE = re_compile(rf"^v0\.([1-9][0-9]{{7}})\.({_INT})-{_VARIANT}-cu[0-9]+$")
+_TAG_VERSION_RE = re_compile(
     rf"^v{_INT}(?:\.{_INT}){{0,3}}-([1-9][0-9]{{7}})\.({_INT})-{_VARIANT}-cu[0-9]+$"
 )
 
@@ -130,13 +130,13 @@ class ReleaseLabel:
                 the caller did not ask for).
         """
         del repo, remote
-        if os.environ.get("GPU_TUNED_LABEL_SEQ", ""):
+        if environ.get("GPU_TUNED_LABEL_SEQ", ""):
             raise ValueError(
                 "GPU_TUNED_LABEL_SEQ is retired (2026-12-15): the label is the UTC "
                 "clock <YYYYMMDDhhmm>, with no sequence. Unset it, or give the whole "
                 "label with GPU_TUNED_LABEL=<YYYYMMDDhhmm>"
             )
-        override = os.environ.get("GPU_TUNED_LABEL", "")
+        override = environ.get("GPU_TUNED_LABEL", "")
         if override:
             if not DateLabel.valid_stamp(override):
                 raise ValueError(

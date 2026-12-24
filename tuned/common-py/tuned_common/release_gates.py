@@ -45,7 +45,18 @@ KEYS = (
     "smoke_log",
     "notes",
     "packaged",
+    "test_script",
+    "smoke_script",
+    "smoke_pass",
 )
+# The stage scripts were renamed by stage (user, 2026-12-20): full_test.sh became
+# pre_package_test.sh, smoke_test.sh became post_package_test.sh. A repo not renamed yet
+# passes none of these keys and gets the old names and the old smoke phrase.
+DEFAULTS = {
+    "test_script": "full_test.sh",
+    "smoke_script": "smoke_test.sh",
+    "smoke_pass": "Smoke test summary: passed",
+}
 
 Lines = list[tuple[bool, str]]
 
@@ -136,8 +147,8 @@ class _Gates:
     """One run of the gates: collects (passed, text) lines in order."""
 
     def __init__(self, values: dict[str, str]) -> None:
-        """The gate inputs, as parsed."""
-        self.values = values
+        """The gate inputs, as parsed; an unset or empty stage-name key takes DEFAULTS."""
+        self.values = values | {k: d for k, d in DEFAULTS.items() if not values.get(k)}
         self.lines: Lines = []
         self.git = GitRepo(Path("."))
 
@@ -182,7 +193,7 @@ class _Gates:
         log, built = v["test_log"], v["built"]
         if not log or not Path(log).is_file():
             self._fail(
-                f"test log not found: {log or '<unset>'} -- run tuned/full_test.sh"
+                f"test log not found: {log or '<unset>'} -- run tuned/{v['test_script']}"
             )
         elif built and not Path(built).exists():
             self._fail(
@@ -192,7 +203,7 @@ class _Gates:
         elif built and _Text.newer(built, log):
             self._fail(
                 f"{built} is newer than {log}: the test results predate the build; "
-                "re-run tuned/full_test.sh"
+                f"re-run tuned/{v['test_script']}"
             )
         elif not _Text.search(log, v["test_pass"]):
             self._fail(
@@ -227,15 +238,13 @@ class _Gates:
             self._ok("tarball was made after the tests")
         if not Path(smoke).is_file():
             self._fail(
-                f"smoke log not found: {smoke or '<unset>'} -- run tuned/smoke_test.sh"
+                f"smoke log not found: {smoke or '<unset>'} -- run tuned/{v['smoke_script']}"
             )
         elif _Text.newer(tarball, smoke):
             self._fail(
-                "the tarball is newer than the smoke log; re-run tuned/smoke_test.sh"
+                f"the tarball is newer than the smoke log; re-run tuned/{v['smoke_script']}"
             )
-        elif not any(
-            b"Smoke test summary: passed" in line for line in _Text.lines(smoke)
-        ):
+        elif not any(v["smoke_pass"].encode() in line for line in _Text.lines(smoke)):
             self._fail(f"{smoke} does not show a pass")
         else:
             self._ok("smoke test of this tarball passed")

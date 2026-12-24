@@ -6,9 +6,9 @@ dotfiles quarantine tool, in identical bash. ForkRepo holds that once for their
 Python ports, migrate_fork_to_current.py and upstream_sync.py.
 """
 
-import logging
-import os
-import sys
+from logging import getLogger
+from os import environ
+from sys import executable
 from pathlib import Path
 from subprocess import run
 from typing import Optional
@@ -17,7 +17,7 @@ from tuned_common.gh_cli import GhCli
 from tuned_common.git_repo import GitRepo
 from tuned_common.github_remote import GitHubRemote
 
-logger = logging.getLogger(__name__)
+logger = getLogger(__name__)
 
 # dotfiles' implementation, run directly: the .sh beside it is a Linux-only shim.
 QUARANTINE_TOOL = Path("common") / "quarantine_instructions.py"
@@ -82,9 +82,7 @@ class ForkRepo:
     @staticmethod
     def quarantine_tool(dotfiles_dir: Optional[str] = None) -> Optional[Path]:
         """The dotfiles quarantine tool, under <dotfiles_dir> or $DOTFILES_DIR."""
-        root = (
-            dotfiles_dir if dotfiles_dir is not None else os.environ.get("DOTFILES_DIR")
-        )
+        root = dotfiles_dir if dotfiles_dir is not None else environ.get("DOTFILES_DIR")
         if not root:
             return None
         tool = Path(root) / QUARANTINE_TOOL
@@ -114,6 +112,6 @@ class ForkRepo:
 
     def quarantine(self, tool: Path, *args: str) -> int:
         """Run the quarantine tool on this checkout with <args>; its exit code."""
-        cmd = [sys.executable, str(tool), *args, str(self.git.path)]
+        cmd = [executable, str(tool), *args, str(self.git.path)]
         logger.debug("running %s", " ".join(cmd))
         return run(cmd, check=False).returncode

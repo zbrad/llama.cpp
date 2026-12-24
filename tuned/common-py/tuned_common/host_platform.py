@@ -4,13 +4,13 @@ A variant name is only a string; without this gate a Windows variant could be bu
 Linux (or the reverse) and the artifact labelled as something it is not.
 """
 
-import logging
-import platform
-import sys
+from logging import getLogger
+from platform import machine as platform_machine
+from sys import platform as sys_platform
 
 from tuned_common.device_spec import DeviceSpec
 
-logger = logging.getLogger(__name__)
+logger = getLogger(__name__)
 
 # Windows and Python spell CPU architectures differently from uname -m, which the device
 # files use (see devices/rtx50-win.conf and n1x-win.conf).
@@ -28,18 +28,18 @@ class HostPlatform:
     @staticmethod
     def os_name() -> str:
         """linux, windows or darwin. WSL is linux, deliberately (it builds Linux ELFs)."""
-        if sys.platform.startswith("linux"):
+        if sys_platform.startswith("linux"):
             return "linux"
-        if sys.platform == "win32":
+        if sys_platform == "win32":
             return "windows"
-        if sys.platform == "darwin":
+        if sys_platform == "darwin":
             return "darwin"
-        return sys.platform
+        return sys_platform
 
     @staticmethod
     def machine() -> str:
         """The CPU architecture as uname -m spells it (x86_64, aarch64)."""
-        raw = platform.machine()
+        raw = platform_machine()
         return _MACHINE_NAMES.get(raw.lower(), raw)
 
     @classmethod

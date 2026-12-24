@@ -3,14 +3,14 @@
 Python counterpart of the `source devices/<variant>.conf` step in each consumer's env.sh.
 """
 
-import logging
+from logging import getLogger
 from dataclasses import dataclass
 from pathlib import Path
 
 from tuned_common.build_target import BuildTarget
 from tuned_common.env_file import EnvFile
 
-logger = logging.getLogger(__name__)
+logger = getLogger(__name__)
 
 _KEYS = (
     "GPU_TUNED_VARIANT",

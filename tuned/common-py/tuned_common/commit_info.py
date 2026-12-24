@@ -1,11 +1,11 @@
 """One commit's identity, date and subject, read through named git format fields."""
 
-import logging
+from logging import getLogger
 from dataclasses import dataclass
 
 from tuned_common.git_fields import GitFields
 
-logger = logging.getLogger(__name__)
+logger = getLogger(__name__)
 
 
 @dataclass(frozen=True)
